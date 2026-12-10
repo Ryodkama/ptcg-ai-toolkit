@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+ptcg-core = { path = "crates/ptcg-core" }
+ptcg-web = { path = "crates/ptcg-web" }
+ptcg-mcp = { path = "crates/ptcg-mcp" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4", features = ["derive"] }
+anyhow = "1"
+ureq = { version = "3.6", features = ["json"] }
+rmcp = { version = "3.13", default-features = false, features = ["macros", "server", "transport-io"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-std"] }

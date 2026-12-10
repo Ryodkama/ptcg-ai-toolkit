@@ -1,0 +1,65 @@
+[tools]
+rust = { version = "1.100.1", targets = "x86_64-pc-windows-gnu,x86_64-apple-darwin,x86_64-unknown-linux-musl" }
+zig = "0.17.1"
+"github:rust-cross/cargo-zigbuild" = "0.24.1"
+git-cliff = "2.14.2"
+
+[env]
+_.path = ["{{config_root}}/bin"]
+
+[tasks.data]
+description = "未取得のデータを空のファイルで用意する（ビルドを通すため。収集は mise run collect）"
+run = '''
+mkdir -p data
+test -f data/pkhof-cards.json || echo '{"v":1,"built":"","source":"www.pokemon-card.com","imgBase":"https://www.pokemon-card.com/assets/images/card_images/large/","sets":{},"dex":{},"cards":[]}' > data/pkhof-cards.json
+test -f data/card-texts.json || echo '{"v":1,"built":"","cards":{}}' > data/card-texts.json
+test -f data/regulations.json || echo '{"built":"","standard":[],"extra":[],"hall":[]}' > data/regulations.json
+'''
+
+[tasks.collect]
+description = "カードのデータをすべて集める（fetch-index → fetch-tags → fetch-regulations → fetch-texts。数時間）"
+run = "scripts/collect.sh"
+
+[tasks.fetch-index]
+description = "カードの一覧・図鑑・エキスパンションの枚数を取得する（10 分ほど）"
+run = "python3 -I -u scripts/build_card_index.py"
+
+[tasks.fetch-tags]
+description = "レアリティと種類を取得して索引に書き込む（数分）"
+run = "python3 -I -u scripts/build_card_tags.py"
+
+[tasks.fetch-regulations]
+description = "レギュレーションごとのカードの一覧を取得する（数分）"
+run = "python3 -I -u scripts/fetch_regulations.py"
+
+[tasks.fetch-texts]
+description = "効果文とポケモンの詳細を取得する（未取得の分だけ。全件で 4〜5 時間）"
+run = "python3 -I -u scripts/fetch_card_texts.py"
+
+[tasks.check]
+description = "fmt・clippy・テスト"
+run = [
+  "cargo fmt --check",
+  "cargo clippy --all-targets -- -D warnings",
+  "cargo test",
+]
+
+[tasks.build]
+description = "bin/ptcg にビルドする"
+run = "cargo install --path crates/ptcg-cli --root . --locked --force"
+
+[tasks.dist]
+description = "各 OS 向けの配布物を dist/ に作る（macOS で実行）"
+run = "scripts/dist.sh"
+
+[tasks.release]
+description = "版の決定・CHANGELOG・コミットとタグ・各 OS 向けのビルド・GitHub Release までを自動で行う（macOS で実行）"
+run = "scripts/release.sh"
+
+[tasks.release-preview]
+description = "次の版と CHANGELOG に入る内容を表示するだけ"
+run = "scripts/release.sh -n"
+
+[tasks.setup]
+description = "コミットメッセージの検査（Conventional Commits）を有効にする"
+run = "git config core.hooksPath .githooks"

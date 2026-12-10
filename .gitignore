@@ -1,0 +1,8 @@
+/target
+/dist
+/bin
+/.crates.toml
+/.crates2.json
+/data/*.json
+/.cache
+/.envrc.local

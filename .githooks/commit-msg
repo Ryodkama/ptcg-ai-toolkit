@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# コミットメッセージが Conventional Commits の形かを確かめる（版の決定と CHANGELOG に使うため）。
+first=$(head -1 "$1")
+case "$first" in
+  Merge*|Revert*|fixup!*|squash!*) exit 0 ;;
+esac
+if ! printf '%s' "$first" | grep -Eq '^(feat|fix|perf|refactor|docs|test|build|ci|chore|style|revert)(\([a-z0-9-]+\))?!?: .+'; then
+  echo "コミットメッセージは Conventional Commits の形にしてください（例: feat(cli): card search に --foo を足す）" >&2
+  echo "  種類: feat fix perf refactor docs test build ci chore style revert、互換性の無い変更は feat!: など" >&2
+  exit 1
+fi
