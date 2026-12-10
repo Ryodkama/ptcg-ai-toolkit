@@ -84,6 +84,7 @@ printf '%s\n' \
 | `crates/ptcg-cli` | コマンド `ptcg` |
 | `skills/ptcg/SKILL.md` | AI 向けの説明（`ptcg guide` で表示。バイナリに埋め込む） |
 | `scripts/` | データの収集、配布物のビルド、リリース |
+| `install.sh`、`install.ps1`、`install.cmd` | 利用者向けのインストールのスクリプト（Release から取得する。README の 1 行のコマンドで使う） |
 | `data/` | 集めたデータ（git に入れない） |
 | `docs/` | 設計書、開発とリリースの手順 |
 

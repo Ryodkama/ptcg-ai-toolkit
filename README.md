@@ -21,47 +21,78 @@
 
 ## インストール
 
-[Releases](../../releases) から環境に合うアーカイブを取得します。
+ターミナルで次の 1 行を実行すると、[Releases](../../releases) の最新の版から環境に合う `ptcg` を取得し、ハッシュ（`SHA256SUMS`）を確かめてから置きます。
 
-| 環境                   | ファイル                        |
-| ---------------------- | ------------------------------- |
-| Windows (x86_64)       | `ptcg-<版>-windows-x86_64.zip`  |
-| macOS (Apple シリコン) | `ptcg-<版>-macos-arm64.tar.gz`  |
-| macOS (Intel)          | `ptcg-<版>-macos-x86_64.tar.gz` |
-| Linux / WSL (x86_64)   | `ptcg-<版>-linux-x86_64.tar.gz` |
-
-アーカイブの中身は `ptcg`（Windows は `ptcg.exe`）と `skills/ptcg/SKILL.md` です。インストールしたら `ptcg info` で収録データの日付と枚数を確かめてください。
-
-### macOS
+**macOS、Linux、WSL：**
 
 ```sh
-gh release download -R <ユーザー>/ptcg-ai-toolkit -p 'ptcg-*-macos-arm64.tar.gz' -p SHA256SUMS
-shasum -a 256 -c SHA256SUMS --ignore-missing
-tar -xzf ptcg-*-macos-arm64.tar.gz
-mkdir -p ~/.local/bin && mv ptcg ~/.local/bin/
-xattr -d com.apple.quarantine ~/.local/bin/ptcg   # 「開発元を確認できない」と出るとき
-ptcg info
+curl -fsSL https://raw.githubusercontent.com/Ryodkama/ptcg-ai-toolkit/main/install.sh | bash
 ```
 
-`~/.local/bin` が PATH に無ければ、`~/.zshrc` に `export PATH="$HOME/.local/bin:$PATH"` を足します。
+**Windows：** PowerShell ではプロンプトが `PS C:\>`、コマンドプロンプト（CMD）では `PS` なしの `C:\>` と表示されます。
 
-### Linux / WSL
+Windows PowerShell：
+
+```powershell
+irm https://raw.githubusercontent.com/Ryodkama/ptcg-ai-toolkit/main/install.ps1 | iex
+```
+
+Windows CMD：
+
+```bat
+curl -fsSL https://raw.githubusercontent.com/Ryodkama/ptcg-ai-toolkit/main/install.cmd -o install.cmd && install.cmd && del install.cmd
+```
+
+インストールしたら、新しいターミナルで `ptcg info` を実行し、収録データの日付と枚数を確かめてください。もう一度同じコマンドを実行すれば、最新の版に更新できます。
+
+| 環境 | `ptcg` の場所 | Skill（`SKILL.md`）の場所 |
+| --- | --- | --- |
+| macOS、Linux、WSL | `~/.local/bin/ptcg` | `~/.local/share/ptcg/skills/ptcg` |
+| Windows | `%LOCALAPPDATA%\Programs\ptcg\ptcg.exe` | `%LOCALAPPDATA%\Programs\ptcg\skills\ptcg` |
+
+- macOS・Linux・WSL で `~/.local/bin` が PATH に無いときは、スクリプトが最後に足し方を表示します（`~/.zshrc` や `~/.bashrc` に `export PATH="$HOME/.local/bin:$PATH"`）。
+- Windows では、ユーザーの環境変数 `Path` にインストール先を自動で足します。
+- 対応しているのは Windows (x86_64)、macOS (Apple シリコン・Intel)、Linux / WSL (x86_64) です。
+
+### リポジトリが非公開のとき
+
+非公開の間は上の URL を開けないので、リポジトリに招待してもらい、[GitHub CLI（gh）](https://cli.github.com/) で `gh auth login` してから、`gh` でスクリプトを取得します。スクリプトは `gh` でログインしていれば `gh` で Release を取得します。
 
 ```sh
-gh release download -R <ユーザー>/ptcg-ai-toolkit -p 'ptcg-*-linux-x86_64.tar.gz' -p SHA256SUMS
-sha256sum -c SHA256SUMS --ignore-missing
-tar -xzf ptcg-*-linux-x86_64.tar.gz
-mkdir -p ~/.local/bin && mv ptcg ~/.local/bin/
-ptcg info
+# macOS、Linux、WSL
+gh api repos/Ryodkama/ptcg-ai-toolkit/contents/install.sh -H "Accept: application/vnd.github.raw" | bash
 ```
 
-静的リンクなので、ディストリビューションを問わず動きます。
+```powershell
+# Windows PowerShell
+gh api repos/Ryodkama/ptcg-ai-toolkit/contents/install.ps1 -H "Accept: application/vnd.github.raw" | Out-String | iex
+```
 
-### Windows
+### 設定できること
 
-1. `ptcg-<版>-windows-x86_64.zip` を展開し、`ptcg.exe` を `C:\tools\ptcg\` などに置きます。
-2. 「システム環境変数の編集」→「環境変数」→ ユーザーの `Path` に `C:\tools\ptcg` を足します。
-3. 新しいターミナルで `ptcg info` を実行します。
+インストールのスクリプトは、次の環境変数で動きを変えられます。
+
+| 環境変数 | 内容 | 既定 |
+| --- | --- | --- |
+| `PTCG_VERSION` | 取得する版のタグ（例 `v0.1.0`） | 最新の版 |
+| `PTCG_INSTALL_DIR` | `ptcg` を置く場所 | 上の表のとおり |
+| `PTCG_SHARE_DIR` | Skill を置く場所（macOS・Linux・WSL のみ） | `~/.local/share/ptcg` |
+| `PTCG_REPO` | 取得元のリポジトリ | `Ryodkama/ptcg-ai-toolkit` |
+
+例：`curl -fsSL https://raw.githubusercontent.com/Ryodkama/ptcg-ai-toolkit/main/install.sh | PTCG_VERSION=v0.1.0 bash` で、その版を入れます。
+
+### 手動でインストールする
+
+[Releases](../../releases) から環境に合うアーカイブを取得して展開し、中の `ptcg`（Windows は `ptcg.exe`）を PATH の通った場所に置きます。アーカイブには `skills/ptcg/SKILL.md` も入っています。
+
+| 環境 | ファイル |
+| --- | --- |
+| Windows (x86_64) | `ptcg-<版>-windows-x86_64.zip` |
+| macOS (Apple シリコン) | `ptcg-<版>-macos-arm64.tar.gz` |
+| macOS (Intel) | `ptcg-<版>-macos-x86_64.tar.gz` |
+| Linux / WSL (x86_64) | `ptcg-<版>-linux-x86_64.tar.gz` |
+
+macOS で「開発元を確認できない」と出るときは、`xattr -d com.apple.quarantine <ptcg の場所>` を実行します。
 
 ## CLI の使い方
 
@@ -212,10 +243,17 @@ Windows では `"command": "C:\\tools\\ptcg\\ptcg.exe"` のように `\` を 2 �
 claude mcp add --scope user ptcg -- ptcg mcp     # すべてのプロジェクトで使う
 ```
 
-MCP の代わりに（または一緒に）Skill としても使えます。アーカイブの `skills/ptcg` をコピーすると、Claude Code が CLI の使い方を覚えた状態で `ptcg` を呼びます。
+MCP の代わりに（または一緒に）Skill としても使えます。インストールのスクリプトが置いた `skills/ptcg` をコピーすると、Claude Code が CLI の使い方を覚えた状態で `ptcg` を呼びます。
 
 ```sh
-mkdir -p ~/.claude/skills && cp -r skills/ptcg ~/.claude/skills/
+mkdir -p ~/.claude/skills && cp -R ~/.local/share/ptcg/skills/ptcg ~/.claude/skills/
+```
+
+Windows（PowerShell）では次のとおりです。
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
+Copy-Item -Recurse -Force "$env:LOCALAPPDATA\Programs\ptcg\skills\ptcg" "$HOME\.claude\skills\"
 ```
 
 ### Codex CLI

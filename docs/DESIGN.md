@@ -1472,6 +1472,24 @@ macOS で実行します。`-n` は次の版と CHANGELOG に入る内容を表�
 - リリースノートは、変更点（`-c`）、バイナリの `ptcg info` の結果（収録データの日付と枚数）、個人利用の注意、環境ごとのファイルの表、`gh release download` での取得と `shasum -c` での確認、インストール（macOS の quarantine の外し方を含む）、AI ツールへの登録（Claude Desktop の mcpServers、`claude mcp add`、Skill のコピー、`ptcg guide`）で作ります。`texts_built` か `regulations_built` が空なら注意を標準エラー出力に出します。
 - 同じタグの Release が無ければ `gh release create`、あれば `gh release upload --clobber` で添付を差し替え、`gh release edit` で説明を更新します。
 - 非公開リポジトリの Release は、ブラウザでログインして取得するか、`gh release download` で取得します。
+- リリースノートの手順には、下のインストールのスクリプトを `PTCG_VERSION=タグ` 付きで実行する 1 行も入れます。
+
+#### インストールのスクリプト（install.sh、install.ps1、install.cmd）
+
+利用者が 1 行でインストールできるよう、リポジトリの直下に 3 つのスクリプトを置きます。`gh` を使えない人でも入れられるよう、リポジトリを公開したときに `raw.githubusercontent.com` の URL から取得してシェルに渡す形にします。非公開の間は `gh api repos/{リポジトリ}/contents/{ファイル} -H "Accept: application/vnd.github.raw"` で取得します。
+
+| 環境 | 1 行のコマンド |
+|---|---|
+| macOS・Linux・WSL | `curl -fsSL https://raw.githubusercontent.com/{リポジトリ}/main/install.sh \| bash` |
+| Windows PowerShell | `irm https://raw.githubusercontent.com/{リポジトリ}/main/install.ps1 \| iex` |
+| Windows CMD | `curl -fsSL …/install.cmd -o install.cmd && install.cmd && del install.cmd` |
+
+- 取得の方法：`gh` があってログインしていれば `gh release download [タグ] -R リポジトリ -p 'ptcg-*-{環境}.{tar.gz|zip}' -p SHA256SUMS`（非公開でも取得できる）。そうでなければ、タグが無いときは `https://api.github.com/repos/{リポジトリ}/releases/latest` の `tag_name` を最新の版とし、`https://github.com/{リポジトリ}/releases/download/{タグ}/ptcg-{版}-{環境}.{tar.gz|zip}` と `SHA256SUMS` を `curl`（PowerShell は `Invoke-WebRequest`。TLS 1.2 を有効にする）で取得します。
+- 共通の流れ：一時ディレクトリに取得し、`SHA256SUMS` の行（ファイル名は `./` 付きでも無しでもよい）とハッシュが一致しなければ終了します。展開した実行ファイルと `skills/ptcg` を置き、`ptcg info` を表示します。
+- `install.sh`：`uname -s`・`uname -m` から `macos-arm64`・`macos-x86_64`・`linux-x86_64` を選び、それ以外は終了します。`~/.local/bin/ptcg`（`install -m 755`）と `~/.local/share/ptcg/skills/ptcg` に置き、macOS では quarantine の属性を外します。PATH に無ければ足し方を表示します。日本語の直後の変数は、`set -u` の下で名前の一部と読まれないよう `${…}` で囲みます。
+- `install.ps1`：`%LOCALAPPDATA%\Programs\ptcg` に `ptcg.exe` と `skills\ptcg` を置き、ユーザーの環境変数 `Path` に無ければ足します。Windows PowerShell はパイプで受けた文字列を UTF-8 以外の文字コードで読むことがあるので、ファイルは ASCII だけで書き、メッセージは英語です。全体を `& { … }` で囲み、`iex` で実行しても変数が呼び出し側に残らないようにします。
+- `install.cmd`：PowerShell を `-ExecutionPolicy Bypass` で起動し、`irm` で `install.ps1` を取得して実行するだけです。ラベルを使わないので、改行が LF でも動きます。
+- 環境変数：`PTCG_REPO`（既定 `Ryodkama/ptcg-ai-toolkit`）、`PTCG_VERSION`（既定は最新の版）、`PTCG_INSTALL_DIR`、`PTCG_SHARE_DIR`（`install.sh` のみ）。
 
 #### CI（.github/workflows/ci.yml）
 
