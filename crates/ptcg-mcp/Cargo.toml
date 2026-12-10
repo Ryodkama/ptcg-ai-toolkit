@@ -1,0 +1,13 @@
+[package]
+name = "ptcg-mcp"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+ptcg-core.workspace = true
+ptcg-web.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rmcp.workspace = true
+tokio.workspace = true
