@@ -115,15 +115,51 @@ fn parse_fields(html: &str) -> Vec<(u32, u32)> {
     out
 }
 
-fn deck_text(index: &CardIndex, code: &str, cards: &[(u32, u32)]) -> String {
+/// デッキの書式のテキストにする。
+///
+/// 索引に無いカード（公式の検索に出てこないカードなど）は、`lookup` で公式サイトのカード名を調べ、
+/// 索引に同じ名前のカードがあれば名前で書く（検証や確率の計算にそのまま使えるようにするため）。
+fn deck_text(
+    index: &CardIndex,
+    code: &str,
+    cards: &[(u32, u32)],
+    lookup: impl Fn(u32) -> Option<String>,
+) -> String {
     let mut s = format!("# デッキコード {code}\n");
     for (id, n) in cards {
-        let name = index
-            .get(*id)
-            .map_or("（索引に無いカード）", |c| c.name.as_str());
-        s.push_str(&format!("id:{id} {n} # {name}\n"));
+        if let Some(c) = index.get(*id) {
+            s.push_str(&format!("id:{id} {n} # {}\n", c.name));
+            continue;
+        }
+        match lookup(*id).filter(|name| !index.find_by_exact_name(name).is_empty()) {
+            Some(name) => s.push_str(&format!(
+                "{name} {n} # カードID {id} は索引に無いため、名前で指定しました\n"
+            )),
+            None => s.push_str(&format!("id:{id} {n} # （索引に無いカード）\n")),
+        }
     }
     s
+}
+
+/// 公式サイトの詳細ページから、カード名（最初の `<h1>` の中身）を読む。
+fn card_name_from_page(html: &str) -> Option<String> {
+    let start = html.find("<h1")?;
+    let rest = &html[start..];
+    let body = &rest[rest.find('>')? + 1..];
+    let name = ptcg_core::text::unescape_html(body[..body.find("</h1>")?].trim());
+    (!name.is_empty() && !name.contains('<')).then_some(name)
+}
+
+fn fetch_card_name(agent: &Agent, id: u32) -> Option<String> {
+    let url = format!("https://www.pokemon-card.com/card-search/details.php/card/{id}");
+    let html = agent
+        .get(&url)
+        .call()
+        .ok()?
+        .body_mut()
+        .read_to_string()
+        .ok()?;
+    card_name_from_page(&html)
 }
 
 /// デッキコードのデッキを読み込み、デッキの書式のテキストにする。
@@ -132,7 +168,8 @@ pub fn fetch_deck(index: &CardIndex, code: &str) -> Result<String, WebError> {
     if !is_deck_code(code) {
         return Err(WebError::NotFound(code.to_string()));
     }
-    let html = agent()
+    let agent = agent();
+    let html = agent
         .get(&view_url(code))
         .call()?
         .body_mut()
@@ -141,7 +178,9 @@ pub fn fetch_deck(index: &CardIndex, code: &str) -> Result<String, WebError> {
     if cards.is_empty() {
         return Err(WebError::NotFound(code.to_string()));
     }
-    Ok(deck_text(index, code, &cards))
+    Ok(deck_text(index, code, &cards, |id| {
+        fetch_card_name(&agent, id)
+    }))
 }
 
 /// カードを入れる公式サイトの欄。
@@ -270,10 +309,25 @@ mod tests {
         let cards = parse_fields(html);
         assert_eq!(cards, vec![(1, 4), (2, 1), (4, 4), (6, 10)]);
         let idx = CardIndex::from_json(INDEX).unwrap();
-        let text = deck_text(&idx, "J8xxc4-ouPvXp-D8GYxx", &[(1, 4), (99, 1)]);
+        let lookup = |id| match id {
+            98 => Some("博士の研究".to_string()),
+            _ => Some("知らないカード".to_string()),
+        };
+        let text = deck_text(
+            &idx,
+            "J8xxc4-ouPvXp-D8GYxx",
+            &[(1, 4), (98, 2), (99, 1)],
+            lookup,
+        );
         assert_eq!(
             text,
-            "# デッキコード J8xxc4-ouPvXp-D8GYxx\nid:1 4 # ピカチュウex\nid:99 1 # （索引に無いカード）\n"
+            "# デッキコード J8xxc4-ouPvXp-D8GYxx\nid:1 4 # ピカチュウex\n博士の研究 2 # カードID 98 は索引に無いため、名前で指定しました\nid:99 1 # （索引に無いカード）\n"
+        );
+        assert!(idx.parse_deck(&text.replace("id:99 1", ""), None).is_ok());
+        assert_eq!(
+            card_name_from_page(r#"<h1 class="Heading1 mt20">セレビィ&amp;フシギバナGX</h1>"#)
+                .as_deref(),
+            Some("セレビィ&フシギバナGX")
         );
     }
 
