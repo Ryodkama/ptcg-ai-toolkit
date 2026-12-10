@@ -182,7 +182,7 @@ AI への頼み方の例：
 
 ## AI ツールへの登録
 
-どのツールでも、`ptcg` の場所はフルパスで書くのが確実です（`which ptcg`、Windows は `where ptcg` で確かめられます）。登録したら AI ツールを再起動し、「ptcg のデータの作成日を教えて」などと頼んで動くことを確かめてください。
+ローカルで動く MCP サーバー（標準入出力）に対応した AI ツールなら使えます。どのツールでも、`ptcg` の場所はフルパスで書くのが確実です（`which ptcg`、Windows は `where ptcg` で確かめられます）。登録したら AI ツールを再起動し、「ptcg のデータの作成日を教えて」などと頼んで動くことを確かめてください。
 
 ### Claude Desktop
 
@@ -232,9 +232,14 @@ command = "ptcg"
 args = ["mcp"]
 ```
 
-### Cursor
+### Gemini CLI
 
-`~/.cursor/mcp.json`（すべてのプロジェクト）か、プロジェクトの `.cursor/mcp.json` に書きます。
+```sh
+gemini mcp add -s user ptcg ptcg mcp      # すべてのフォルダで使う（-s を付けないと今のフォルダだけ）
+gemini mcp list                           # 登録と接続の状態を確かめる
+```
+
+または `~/.gemini/settings.json`（今のフォルダだけなら `.gemini/settings.json`）に書きます。
 
 ```json
 {
@@ -244,17 +249,32 @@ args = ["mcp"]
 }
 ```
 
-### VS Code（GitHub Copilot のエージェント）
+Gemini CLI は、信頼していないフォルダでは MCP サーバーを起動しません。`Disconnected` と出るときは、そのフォルダで `gemini trust` を実行します。会話の中では `/mcp` で使えるツールを確かめられます。
 
-ワークスペースの `.vscode/mcp.json` に書きます（コマンドパレットの「MCP: Add Server」からも足せます）。
+### GitHub Copilot CLI
+
+```sh
+copilot mcp add ptcg -- ptcg mcp          # ~/.copilot/mcp-config.json に登録される
+copilot mcp list                          # 登録を確かめる
+```
+
+または `~/.copilot/mcp-config.json` に書きます。
 
 ```json
 {
-  "servers": {
-    "ptcg": { "type": "stdio", "command": "ptcg", "args": ["mcp"] }
+  "mcpServers": {
+    "ptcg": { "type": "local", "command": "ptcg", "args": ["mcp"], "tools": ["*"] }
   }
 }
 ```
+
+会話の中では `/mcp` で接続の状態とツールを確かめられます。
+
+### ChatGPT
+
+ChatGPT（Web・デスクトップアプリ）は、手元のパソコンで動く MCP サーバー（`ptcg mcp`）を直接は使えません。ChatGPT が接続できるのはインターネットから HTTPS で届く MCP サーバーだけで、追加できるのも Business・Enterprise・Edu のプランの Web 版に限られます（2026 年 12 月時点）。
+
+`ptcg` をインターネットに公開すると、個人での利用に限るカードのデータを外に出すことになるので、この方法はおすすめしません。OpenAI のツールで使いたいときは、上の [Codex CLI](#codex-cli) を使ってください。
 
 ### MCP に対応していない AI
 
