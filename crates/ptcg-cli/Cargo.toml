@@ -1,0 +1,19 @@
+[package]
+name = "ptcg-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ptcg"
+path = "src/main.rs"
+
+[dependencies]
+ptcg-core.workspace = true
+ptcg-mcp.workspace = true
+ptcg-web.workspace = true
+tokio.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+anyhow.workspace = true
