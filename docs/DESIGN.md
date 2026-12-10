@@ -132,6 +132,7 @@ static EMBEDDED_REGULATIONS: &str = data_file!("regulations.json");
     ▼                          ▼           ▼
 scripts/（mise run collect で順に実行）
   build_card_index.py   ──▶ data/pkhof-cards.json (cards, sets, dex)
+  fetch_hidden_cards.py ──▶   〃 に検索に出てこない別の刷りの cards と alt を追記
   build_card_tags.py    ──▶   〃 に rar, tk を追記
   fetch_regulations.py  ──▶ data/regulations.json
   fetch_card_texts.py   ──▶ data/card-texts.json、pkhof-cards.json に det を追記
@@ -155,7 +156,7 @@ scripts/（mise run collect で順に実行）
 
 ### 3.1 data/pkhof-cards.json（カード索引）
 
-`scripts/build_card_index.py`・`scripts/build_card_tags.py`・`scripts/fetch_card_texts.py` が順に作ります（`mise run collect`）。容量を減らすため、カードは配列（タプル）で詰めて書かれています。区切りに空白の無い JSON（`separators=(',', ':')`、`ensure_ascii=False`）です。
+`scripts/build_card_index.py`・`scripts/fetch_hidden_cards.py`・`scripts/build_card_tags.py`・`scripts/fetch_card_texts.py` が順に作ります（`mise run collect`）。容量を減らすため、カードは配列（タプル）で詰めて書かれています。区切りに空白の無い JSON（`separators=(',', ':')`、`ensure_ascii=False`）です。
 
 ```jsonc
 {
@@ -175,7 +176,8 @@ scripts/（mise run collect で順に実行）
     ...
   },
   "rar": {"C": [カードID, ...], "RR": [...], "SAR": [...], ...},   // レアリティ → カードID
-  "tk":  {"tr": [...], "tool": [...], "sp": [...], "st": [...], "ace": [...], "esp": [...], "eace": [...]}
+  "tk":  {"tr": [...], "tool": [...], "sp": [...], "st": [...], "ace": [...], "esp": [...], "eace": [...]},
+  "alt": {"43521": 43362, ...}                 // 検索に出てこない別の刷り → 代表のカードID
 }
 ```
 
@@ -186,13 +188,14 @@ scripts/（mise run collect で順に実行）
 | `rar` | レアリティ → カードID の配列 | 19 種類：C, U, R, RR, RRR, AR, SR, SAR, MUR, MA, UR, BWR, S, SSR, HR, CHR, CSR, FUR, TR |
 | `tk` | 種類のコード → カードID の配列 | `tr` グッズ、`tool` ポケモンのどうぐ、`sp` サポート、`st` スタジアム、`ace` ACE SPEC（トレーナーズ）、`esp` 特殊エネルギー、`eace` ACE SPEC（エネルギー） |
 | `sets` | 記号 → 公式の枚数 | TCGdex から取得したもので、索引に出てくる記号のすべてを含むわけではありません |
+| `alt` | 別の刷りのカードID（文字列）→ 代表のカードID | 公式の検索に出てこない別の刷り（ミラー版など）です。カード自体は `cards` に入っていて、レアリティ・種類・レギュレーションは代表のカードから引き継ぎます（4.2 節） |
 | `dex` | 図鑑番号 → 日本語名 | 1〜1025。公式の図鑑番号が 0 のポケモンについて、カード名から図鑑番号を推定するのに使います（4.5 節） |
 
-Rust 側では `det`・`rar`・`tk` に `#[serde(default)]` を付け、無い索引でも読めるようにしています。`rar` と `tk` は `BTreeMap` で受け取り、キーの順に処理するので、読み込みの結果は実行ごとに変わりません。`v` と `source` は読みません。
+Rust 側では `det`・`rar`・`tk`・`alt` に `#[serde(default)]` を付け、無い索引でも読めるようにしています。`rar` と `tk` は `BTreeMap` で受け取り、キーの順に処理するので、読み込みの結果は実行ごとに変わりません。`v` と `source` は読みません。
 
 #### 索引の作り方（scripts/）
 
-`scripts/collect.sh`（`mise run collect`）が次を順に実行します（`mise run fetch-index`・`fetch-tags`・`fetch-regulations`・`fetch-texts` で個別にも実行できます）。どれも Python の標準ライブラリだけで書かれ、`python3 -I -u` で実行します。途中経過は `.cache/` に保存するので、止めても再実行すれば続きから取得します。元は ptcg-champion-stage にあったスクリプトを、このリポジトリに移したものです。
+`scripts/collect.sh`（`mise run collect`）が次を順に実行します（`mise run fetch-index`・`fetch-hidden`・`fetch-tags`・`fetch-regulations`・`fetch-texts` で個別にも実行できます）。どれも Python の標準ライブラリだけで書かれ、`python3 -I -u` で実行します。途中経過は `.cache/` に保存するので、止めても再実行すれば続きから取得します。元は ptcg-champion-stage にあったスクリプトを、このリポジトリに移したものです。
 
 **`scripts/build_card_index.py [出力先]`**（既定の出力先は `data/pkhof-cards.json`）
 
@@ -202,6 +205,15 @@ Rust 側では `det`・`rar`・`tk` に `#[serde(default)]` を付け、無い�
 - 公式の枚数は TCGdex `https://api.tcgdex.net/v2/ja/sets` の `id` → `cardCount.official`（値があるものだけ）です。
 - 途中経過は `.cache/index-pages.json`（20 ページごと）と `.cache/dex.json`（100 件ごと）に保存し、中断しても続きから再開します。HTTP のエラー・タイムアウト・JSON の誤りは 4 回まで再試行します（待ち時間 2 秒 × 回数）。
 - 出力は `v`, `built`, `source`, `imgBase`, `sets`, `dex`, `cards` だけです。カード名の HTML 文字参照（`&amp;` など）はそのまま残ります。
+
+**`scripts/fetch_hidden_cards.py [--merge]`**
+
+- 公式の検索 API は、名前と効果が同じでイラストやレアリティだけが違う刷り（ミラー版など）を 1 枚にまとめて返します。残りの刷りのカードID は検索に出てきませんが、デッキ構築では使え、デッキコードにも入ります（例 SV2a のズバット 43521 は 43362 にまとめられます。2 つの詳細ページは画像以外が同じです）。
+- 検索で見つかったカードID の「すき間」を候補にします：同じエキスパンションの 2 枚に挟まれたすき間と、40000 以降のすき間です（2026-12-10 の索引で 6988 件）。
+- 候補ごとに詳細ページ `details.php/card/{ID}` をリダイレクトを追わずに取得します。カードがあれば 200 で、無い ID は検索ページへの 302 です。200 のページから `<h1 class="Heading1 …">` の中身（HTML のまま）と、`/assets/images/card_images/large/{記号}/{ファイル名}` の画像を取ります。間隔は 0.4 秒、3 回まで再試行します。
+- 結果は `.cache/hidden.json`（ID → `[名前, 記号, ファイル名]` か `null`）に保存し、中断しても続きから確かめます。
+- 索引を読み直し、見つかったカードを `cards` に足して ID 順に並べ直し、`alt` を書き込みます。代表は、同じ記号で同じ名前の、検索に出てくるカードのうち ID が最も小さいものです（見つからなければ `alt` に入れず、レアリティなどは無いままです）。
+- `build_card_index.py` は `cards` を作り直すので、そのあとに必ず実行します（`--merge` なら取得せずにキャッシュから足すだけです）。`fetch_card_texts.py` はこのあとに実行すれば、足したカードの効果文と詳細も取ります。
 
 **`scripts/build_card_tags.py [--merge]`**
 
@@ -335,7 +347,8 @@ test -f data/regulations.json || echo '{"built":"","standard":[],"extra":[],"hal
 
 | 癖 | 内容と扱い |
 |---|---|
-| カード名の HTML 文字参照 | 121 件の名前に `&amp;` などが残っています（例 `セレビィ&amp;フシギバナGX`）。読み込むときに `text::unescape_html` で戻します |
+| カード名の HTML 文字参照 | 121 件の名前に `&amp;` などが残っています（例 `セレビィ&amp;フシギバナGX`）。読み込むときに `text::clean_name` で戻します |
+| カード名のアイコンのタグ | 149 件の名前にアイコンのタグが残っています（M マーク `<span class="pcg pcg-megamark"></span>` 101 件、プリズムスター `<span class="pcg pcg-prismstar"></span>` 48 件）。`text::clean_name` が `M` と `◇` に置き換え、ほかのタグは消します（例 `MリザードンEX`、`ネクロズマ◇`）。これで M の付くカードも図鑑番号を推定できます |
 | 画像ファイル名が `_P_` の基本エネルギー | 13 件の基本エネルギー（ID 33281〜33285、45440、45441、45464、45465、45489、45490、45513、45514）は、ファイル名が `_P_` で、`det` が `["", "", 0, 0, "", [], []]` です。読み込みでは中身が空の `det` を無いものとして扱い、名前が `エネルギー` で終わるのでエネルギーに分類します（4.2 節） |
 | 進化段階・タイプが空の詳細 | 進化段階が空のものが 14 件、タイプが空のものが 13 件あります。タイプが空で HP も 0 の 13 件が上の基本エネルギーで、残りの 1 件（ID 38073 のヒードラン）はタイプと HP があり、進化段階だけが空のポケモンです |
 | 索引に無いカードID を指すレアリティ | `rar` の RR のうち 21 件は `cards` に無いカードID です。読み込みでは単に使われません |
@@ -343,7 +356,8 @@ test -f data/regulations.json || echo '{"built":"","standard":[],"extra":[],"hal
 | 複数の種類に入るカード | `tk` で 79 件が 2 つの種類に入っています（`ace` + `tr` 45 件、`ace` + `tool` 24 件、`eace` + `esp` 7 件、`ace` + `st` 3 件）。4.2 節の優先順で 1 つに決めます |
 | `sets` に無い記号 | 索引のエキスパンションは 332 種類ありますが、`sets` は 200 件です。無い記号の公式枚数は 0 として扱います |
 | 画像が `/legend/` のカード | 検索 API の 23648 枚のうち 59 枚（LEGEND・BREAK など）は画像が `/assets/images/card_images/legend/` にあり、索引の作り方の規則で捨てられます（2026-12-10）。デッキコードの取り込みでは 9.4 節の名前での指定になります |
-| 検索 API に出てこないカード | デッキ構築では使えるのに、検索 API の結果に無いカードがあります（例 43521 のズバット、SV2a）。索引には入らないので、デッキコードの取り込みでは名前で指定します（9.4 節） |
+| 検索 API に出てこないカード | 検索 API は同じカードの別の刷りを 1 枚にまとめるので、残りの刷り（例 43521 のズバット、SV2a）が結果に出てきません。`fetch_hidden_cards.py` が詳細ページを確かめて索引に足し、`alt` で代表と結びます（3.1 節）。それでも索引に無いカードは、デッキコードの取り込みで名前で指定します（9.4 節） |
+| 古いカードの ID のすき間 | 同じエキスパンションの 2 枚に挟まれたすき間は 6034 件あり、多くは DP 以前の古いカードです。確かめた例（5011、10136、19050、23502、25134）はどれも 302 で、カードがありませんでした（欠番） |
 | カード番号が空 | `det` の 2145 件はカード番号が空です。効果文の `number` があればそちらを使います |
 
 規模の目安：カード 23581 枚（画像ファイル名ではポケモン 17653、トレーナーズ 4948、エネルギー 980。読み込み後の大分類はポケモン 17640、トレーナーズ 4948、エネルギー 993）、`det` 17653 件（うちポケモンの詳細として使うのは 17640 件）、レギュレーションは standard 5979・extra 21221・hall 23521 件（2026-12-10）。
@@ -459,8 +473,9 @@ pub struct CardIndex {
 2. **種類（kind）と元の種類（base_kind）**：優先順 `KIND_PRIORITY = ["ace", "eace", "sp", "st", "tool", "tr", "esp"]` を使います（表に無い種類は最も低い順位）。`tk` をキーの辞書順に走査し、カードごとに最初に見つかった種類を入れ、以後はより優先順位の高い種類が見つかったときだけ置き換えます。つまり複数の種類に入るカードは、最も優先順位の高い種類になり、ACE SPEC が最優先です（元の search.js と同じ）。`base_kind` は同じ規則を `ace`・`eace` を除いた種類だけで行ったもので、ACE SPEC のグッズ・どうぐ・スタジアムを、公式サイトのどの欄に入れるかを決めるのに使います（9 章）。結果は走査順に依存せず決まります。
 3. **図鑑の表**：`dex` のキーを u32 にできたものだけで `HashMap<u32, String>` を作り、それから推定用の `DexNames` を作ります（4.5 節）。
 4. **レギュレーション**：`standard`、`extra`、`hall` の順に、カードID ごとのコードの配列を作ります。
+   - **別の刷り**：`alt` の各項目について、別の刷りにまだ値が無ければ、代表のカードのレアリティ・種類・元の種類・レギュレーションを写します（検索から作る `rar`・`tk`・レギュレーションには別の刷りが入らないため）。
 5. **カードごと**（`cards` の順）：
-   - 名前：`unescape_html` したもの。`&lt;`→`<`、`&gt;`→`>`、`&quot;`→`"`、`&#39;`→`'` を置き換え、最後に `&amp;`→`&` を置き換えます（`&amp;lt;` を `<` にしないため）。`&` を含まない名前はそのままです。`name_key = normalize(name)`。
+   - 名前：`clean_name` したもの。まず `unescape_html` で`&lt;`→`<`、`&gt;`→`>`、`&quot;`→`"`、`&#39;`→`'` を置き換え、最後に `&amp;`→`&` を置き換えます（`&amp;lt;` を `<` にしないため。`&` を含まない名前はそのまま）。続けて M マークのタグを `M`、プリズムスターのタグを `◇` にし、残りのタグを消して前後の空白を除きます。`name_key = normalize(name)`。
    - 詳細：`det["ID"]` のうち、タイプが空文字で HP が 0 のものは中身が空とみなし、無いものとして扱います。
    - 大分類：ファイル名に `_T_` を含めばトレーナーズ、`_E_` を含めばエネルギー、（空でない）詳細が無く名前が `エネルギー` で終わればエネルギー（画像ファイル名が `_P_` の基本エネルギーのため）、それ以外はポケモンです。
    - 効果文 `texts.cards["ID"]` を取り出し、大分類がポケモンで詳細があるときだけポケモンの詳細を作ります（後述）。それ以外の `pokemon` は `None` で、ポケモン以外のカードがポケモンの詳細を持つことはありません。詳細の `dex` が 0 なら、`dex_from_name = DexNames::infer(名前)` を入れます。
@@ -918,7 +933,7 @@ ureq の `Agent` を毎回作ります。全体のタイムアウト 30 秒、Us
 2. `view_url` を GET し、本文を文字列で読みます。
 3. 隠しフィールドを、`deck_ajs` を除く 7 欄の順（pke, gds, tool, tech, sup, sta, ene）に読みます。値の取り出し（`hidden_value`）は、HTML の中で最初の `name="欄名"` の位置から次の `>` までをタグとみなし、その中の `value="` から次の `"` までです。値を `-` で分け、空でない各項目を `_` で分けた最初の 2 つを ID と枚数として読みます（読めない項目は飛ばします）。
 4. 1 件も無ければ `NotFound(code)` です。
-5. 出力は次のテキストです。索引に無い ID は、公式サイトの詳細ページ（`details.php/card/{ID}`）を 1 回取得して最初の `<h1>` の中身をカード名として読み（`unescape_html` で戻す）、索引に同じ名前（`find_by_exact_name`）のカードがあれば `{名前} {枚数} # カードID {id} は索引に無いため、名前で指定しました` と名前で書きます。名前を読めないか、索引に同じ名前が無ければ `id:{id} {枚数} # （索引に無いカード）` です。公式の検索 API に出てこないカード（例 43521 のズバット）がデッキ構築では使えることがあり、そのままでは検証や確率の計算で「索引にありません」のエラーになるためです。
+5. 出力は次のテキストです。索引に無い ID は、公式サイトの詳細ページ（`details.php/card/{ID}`）を 1 回取得して最初の `<h1>` の中身をカード名として読み（`clean_name` で文字参照とアイコンを直す）、索引に同じ名前（`find_by_exact_name`）のカードがあれば `{名前} {枚数} # カードID {id} は索引に無いため、名前で指定しました` と名前で書きます。名前を読めないか、索引に同じ名前が無ければ `id:{id} {枚数} # （索引に無いカード）` です。公式の検索 API に出てこないカード（例 43521 のズバット）がデッキ構築では使えることがあり、そのままでは検証や確率の計算で「索引にありません」のエラーになるためです。
 
 ```
 # デッキコード J8xxc4-ouPvXp-D8GYxx
@@ -1395,8 +1410,9 @@ _.path = ["{{config_root}}/bin"]   # mise を有効にしたシェルでは、�
 | タスク | 実行内容 |
 |---|---|
 | `data` | 3.4 節のとおり。無いデータを空のファイルで作る |
-| `collect` | `scripts/collect.sh`。下の 4 つを順に実行する（数時間） |
+| `collect` | `scripts/collect.sh`。下の 5 つを順に実行する（数時間） |
 | `fetch-index` | `python3 -I -u scripts/build_card_index.py`（10 分ほど） |
+| `fetch-hidden` | `python3 -I -u scripts/fetch_hidden_cards.py`（未確認の分だけ。初回 1 時間ほど） |
 | `fetch-tags` | `python3 -I -u scripts/build_card_tags.py`（数分） |
 | `fetch-regulations` | `python3 -I -u scripts/fetch_regulations.py`（数分） |
 | `fetch-texts` | `python3 -I -u scripts/fetch_card_texts.py`（未取得の分だけ。全件で 4〜5 時間） |
