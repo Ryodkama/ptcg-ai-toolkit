@@ -146,7 +146,7 @@ fn card_name_from_page(html: &str) -> Option<String> {
     let start = html.find("<h1")?;
     let rest = &html[start..];
     let body = &rest[rest.find('>')? + 1..];
-    let name = ptcg_core::text::unescape_html(body[..body.find("</h1>")?].trim());
+    let name = ptcg_core::text::clean_name(&body[..body.find("</h1>")?]);
     (!name.is_empty() && !name.contains('<')).then_some(name)
 }
 
