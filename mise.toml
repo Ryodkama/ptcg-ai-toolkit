@@ -17,12 +17,16 @@ test -f data/regulations.json || echo '{"built":"","standard":[],"extra":[],"hal
 '''
 
 [tasks.collect]
-description = "カードのデータをすべて集める（fetch-index → fetch-tags → fetch-regulations → fetch-texts。数時間）"
+description = "カードのデータをすべて集める（fetch-index → fetch-hidden → fetch-tags → fetch-regulations → fetch-texts。数時間）"
 run = "scripts/collect.sh"
 
 [tasks.fetch-index]
 description = "カードの一覧・図鑑・エキスパンションの枚数を取得する（10 分ほど）"
 run = "python3 -I -u scripts/build_card_index.py"
+
+[tasks.fetch-hidden]
+description = "検索に出てこない別の刷り（ミラー版など）を探して索引に足す（未確認の分だけ。初回 1 時間ほど）"
+run = "python3 -I -u scripts/fetch_hidden_cards.py"
 
 [tasks.fetch-tags]
 description = "レアリティと種類を取得して索引に書き込む（数分）"

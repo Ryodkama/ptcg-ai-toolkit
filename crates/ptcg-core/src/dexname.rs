@@ -157,6 +157,7 @@ mod tests {
         assert_eq!(d.infer("マホイップex"), vec![869]);
         assert_eq!(d.infer("マホイップVMAX"), vec![869]);
         assert_eq!(d.infer("メガリザードンXex"), vec![6]);
+        assert_eq!(d.infer("MリザードンEX"), vec![6]);
         assert_eq!(d.infer("オリジンディアルガVSTAR"), vec![483]);
         assert_eq!(d.infer("ピカチュウ&ゼクロムGX"), vec![25, 644]);
     }
