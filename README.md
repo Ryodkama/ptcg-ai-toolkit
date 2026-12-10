@@ -9,48 +9,262 @@
 - 公式サイトのデッキ構築との連携（デッキコードの読み込み、デッキの保存）
 - AI から使うための MCP サーバー（`ptcg mcp`）と説明（[skills/ptcg/SKILL.md](skills/ptcg/SKILL.md)、`ptcg guide`）
 
-設計の詳細は [docs/DESIGN.md](docs/DESIGN.md)、変更履歴は [CHANGELOG.md](CHANGELOG.md) にあります。
+> カードのデータは公式カードデータベース（https://www.pokemon-card.com/）から集めたもので、公式サイトの利用条件により個人での利用に限ります。
 
-> カードのデータは公式カードデータベース（https://www.pokemon-card.com/）から集めたもので、公式サイトの利用条件により個人での利用に限ります。データ（`data/*.json`）とデータを埋め込んだバイナリは、公開の場所に置かないでください。
+## 目次
 
-## 使う
+1. [インストール](#インストール)
+2. [CLI の使い方](#cli-の使い方)
+3. [MCP サーバーの使い方](#mcp-サーバーの使い方)
+4. [AI ツールへの登録](#ai-ツールへの登録)
+5. [開発者向けの文書](#開発者向けの文書)
 
-[Releases](../../releases) から環境に合うアーカイブを取得し、中の `ptcg`（Windows は `ptcg.exe`）を PATH の通った場所に置きます。
+## インストール
+
+[Releases](../../releases) から環境に合うアーカイブを取得します。リポジトリが非公開なので、ブラウザで GitHub にログインして取得するか、`gh` で取得します。
+
+| 環境 | ファイル |
+|---|---|
+| Windows (x86_64) | `ptcg-<版>-windows-x86_64.zip` |
+| macOS (Apple シリコン) | `ptcg-<版>-macos-arm64.tar.gz` |
+| macOS (Intel) | `ptcg-<版>-macos-x86_64.tar.gz` |
+| Linux / WSL (x86_64) | `ptcg-<版>-linux-x86_64.tar.gz` |
+
+アーカイブの中身は `ptcg`（Windows は `ptcg.exe`）と `skills/ptcg/SKILL.md` です。インストールしたら `ptcg info` で収録データの日付と枚数を確かめてください。
+
+### macOS
 
 ```sh
+gh release download -R <ユーザー>/ptcg-ai-toolkit -p 'ptcg-*-macos-arm64.tar.gz' -p SHA256SUMS
+shasum -a 256 -c SHA256SUMS --ignore-missing
+tar -xzf ptcg-*-macos-arm64.tar.gz
+mkdir -p ~/.local/bin && mv ptcg ~/.local/bin/
+xattr -d com.apple.quarantine ~/.local/bin/ptcg   # 「開発元を確認できない」と出るとき
 ptcg info
-ptcg card search りざーどん
-ptcg card search --type 雷 --hp-min 200 --regulation standard
-ptcg deck check deck.txt
-ptcg odds --copies 4 --draw 7
 ```
 
-AI ツールに登録するときは、MCP サーバーとして `ptcg mcp` を指定します（例 `claude mcp add ptcg -- ptcg mcp`）。
+`~/.local/bin` が PATH に無ければ、`~/.zshrc` に `export PATH="$HOME/.local/bin:$PATH"` を足します。
 
-## 開発
-
-[mise](https://mise.jdx.dev/) と [direnv](https://direnv.net/) を使います（macOS か Linux）。
+### Linux / WSL
 
 ```sh
-mise install          # Rust 1.100.1、zig、cargo-zigbuild、git-cliff
-mise run setup        # コミットメッセージの検査を有効にする
-direnv allow          # このディレクトリでは bin/ptcg を ptcg として使える
-mise run data         # 空のデータを置く（これだけでビルドできる。カードは 0 枚）
-mise run collect      # 公式サイトなどからデータを集める（数時間。中断しても続きから）
-mise run check        # fmt・clippy・テスト
-mise run build        # bin/ptcg を作る
+gh release download -R <ユーザー>/ptcg-ai-toolkit -p 'ptcg-*-linux-x86_64.tar.gz' -p SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+tar -xzf ptcg-*-linux-x86_64.tar.gz
+mkdir -p ~/.local/bin && mv ptcg ~/.local/bin/
+ptcg info
 ```
 
-コミットメッセージは [Conventional Commits](https://www.conventionalcommits.org/ja/) の形で書きます（`feat(cli): …`、`fix(core): …`、`docs: …` など）。版と CHANGELOG はここから自動で決まります。
+静的リンクなので、ディストリビューションを問わず動きます。
 
-## リリース
+### Windows
 
-macOS で `mise run release` を実行すると、次をすべて自動で行います。
+1. `ptcg-<版>-windows-x86_64.zip` を展開し、`ptcg.exe` を `C:\tools\ptcg\` などに置きます。
+2. 「システム環境変数の編集」→「環境変数」→ ユーザーの `Path` に `C:\tools\ptcg` を足します。
+3. 新しいターミナルで `ptcg info` を実行します。
 
-1. 前回のタグ以降のコミットから次の版を決める（`feat` は 0.x の x、ほかは最後の桁を上げる）
-2. `Cargo.toml`・`Cargo.lock` の版と `CHANGELOG.md` を更新する
-3. Windows・macOS（Apple シリコン、Intel）・Linux 向けにビルドする
-4. `chore(release): vX.Y.Z` をコミットし、タグを付けて push する
-5. GitHub の Release を作り、変更点・収録データの日付・使い方をリリースノートに入れる
+## CLI の使い方
 
-前回のタグ以降にコミットが無いときは、データだけを取り直したとみなし、同じ版の Release の添付を差し替えます。`mise run release-preview` で、次の版と変更点を確かめられます。リポジトリが公開になっているときは、データを守るためにリリースを止めます。
+AI から使うときは `--json` を付けると、表ではなく JSON で出力します。全コマンドの説明は `ptcg --help`、`ptcg <コマンド> --help`、AI 向けの説明は `ptcg guide` で表示できます。
+
+### カードを探す
+
+```sh
+ptcg card search りざーどん                       # 名前の一部（ひらがな・カタカナ、全角・半角を区別しない）
+ptcg card search --text "ベンチにいるかぎり"      # 効果文（特性・ワザの効果、特別なルール、トレーナーズ）
+ptcg card search --type 雷 --hp-min 200 --regulation standard
+ptcg card search --cost-max 2 --damage-min 120 --sort damage   # エネルギー 2 個以下で 120 以上のワザ
+ptcg card search --kind sp --regulation standard  # スタンダードで使えるサポート
+ptcg card search --number "SV9 012/100"           # エキスパンション記号とカード番号
+ptcg card search --dex 6                          # 図鑑番号（ex・V などはカード名から推定）
+ptcg card search ピカチュウ --limit 50 --offset 50 # 51〜100 件目
+```
+
+| 条件 | オプション |
+|---|---|
+| カード全体 | `--text` `--category` `--kind` `--regulation` `--set` `--number` `--rarity` `--illustrator` |
+| ポケモン | `--type` `--stage` `--hp-min` `--hp-max` `--dex` `--weakness` `--resistance` `--retreat-max` `--ability` `--has-ability` `--no-ability` |
+| ワザ（同じ 1 つのワザがすべてを満たす） | `--attack` `--damage-min` `--cost-max` |
+| 出力 | `--sort newest\|oldest\|hp\|damage` `--limit`（既定 20、0 で全件）`--offset` `--json` |
+
+指定できる値は `ptcg card values <type|stage|kind|rarity|regulation|set|category>` で確かめられます。
+
+```sh
+ptcg card show 45806          # カードの詳細（効果文、コスト、弱点・抵抗力・にげる、画像 URL）
+ptcg card open 45806          # 公式サイトの詳細ページをブラウザで開く（--image で画像）
+ptcg card values type         # タイプのコードと日本語名
+```
+
+### デッキ
+
+デッキは 1 行に「カード名 枚数」で書いたテキストファイルです。
+
+```
+# deck.txt
+ピカチュウex 4
+2 ボスの指令
+ハイパーボール ×4
+基本雷エネルギー 10枚
+SV9 012/100 2        # エキスパンション記号とカード番号で版を指定
+id:45806 1           # カードID で版を指定
+```
+
+名前で書いたカードは、指定したレギュレーションで使える最も新しい版になります。同じ名前で効果の違うカードがあるときは注意が出ます。
+
+```sh
+ptcg deck check deck.txt                    # ルールの検証（既定はスタンダード。違反があると終了コード 1）
+ptcg deck check deck.txt --regulation any   # レギュレーションを確かめない
+cat deck.txt | ptcg deck check -            # 標準入力から
+ptcg deck odds deck.txt                     # マリガン率、初手・8 枚目までに引ける確率、サイド落ち
+ptcg deck odds deck.txt --seen 10           # 10 枚目までに引ける確率
+ptcg deck import J8xxc4-ouPvXp-D8GYxx -o deck.txt   # 公式サイトのデッキコードを読み込む
+ptcg deck register deck.txt --open          # 公式サイトに保存してデッキコードを発行し、編集画面を開く
+ptcg deck open J8xxc4-ouPvXp-D8GYxx         # デッキコードの編集画面を開く
+```
+
+`deck register` で保存したデッキは、デッキコードを知っている人なら誰でも見られます。
+
+### 確率
+
+```sh
+ptcg odds --copies 4 --draw 7                    # 60 枚に 4 枚あるカードを 7 枚引いて 1 枚以上引く確率
+ptcg odds --copies 3 --draw 13 --at-least 2      # 13 枚で 2 枚以上
+ptcg odds --copies 1 --draw 7 --deck-size 53     # 山札 53 枚のとき
+```
+
+### 所持カード
+
+所持カードは `~/.ptcg/collection.json` に保存します（環境変数 `PTCG_COLLECTION` で場所を変えられます）。
+
+```sh
+ptcg collection add "ナンジャモ 4" "id:45806 1"   # 追加（デッキと同じ書き方）
+ptcg collection remove "ナンジャモ 1"             # 減らす
+ptcg collection import owned.txt                  # ファイルからまとめて追加
+ptcg collection list                              # 一覧
+ptcg collection missing deck.txt                  # デッキを組むのに足りないカード（再録は合わせて数える）
+ptcg collection path                              # 保存先
+```
+
+### そのほか
+
+```sh
+ptcg info      # 収録データの作成日と枚数
+ptcg guide     # AI 向けの説明（SKILL.md）
+ptcg mcp       # MCP サーバーとして起動する
+```
+
+## MCP サーバーの使い方
+
+`ptcg mcp` は標準入出力で通信する MCP サーバーです。AI ツールの設定に「コマンド `ptcg`、引数 `mcp`」として登録すると、AI が次のツールを使えるようになります。
+
+| ツール | 内容 |
+|---|---|
+| `search_cards` | 条件でカードを検索する（結果は要約。1〜100 件） |
+| `get_cards` | カードID で詳細（効果文、コスト、弱点など）を取得する（1〜20 件） |
+| `list_values` | 検索条件に指定できる値の一覧 |
+| `get_index_info` | 収録データの作成日と枚数 |
+| `check_deck` | デッキのルールの検証とマリガン率 |
+| `deck_odds` | デッキの引きの確率 |
+| `calc_odds` | 山札から引く確率（超幾何分布） |
+| `import_deck_code` | 公式サイトのデッキコードを読み込む（通信する） |
+| `register_deck` | デッキを公式サイトに保存してデッキコードを発行する（通信する。頼んだときだけ使われる） |
+| `collection_list` | 所持カードの一覧 |
+| `collection_missing` | デッキに足りない所持カード |
+
+所持カードの追加・削減は MCP からはできません（AI が勝手に書き換えないため）。CLI の `ptcg collection add` で行います。
+
+AI への頼み方の例：
+
+- 「スタンダードで使える、エネルギー 2 個以下で 120 ダメージ以上出せる雷ポケモンを探して」
+- 「このデッキがルールに合っているか確かめて、マリガン率も教えて」（デッキのテキストを貼る）
+- 「デッキコード J8xxc4-ouPvXp-D8GYxx のデッキで、ボスの指令を 8 枚目までに引ける確率は？」
+- 「このデッキを組むのに、手持ちで足りないカードは？」
+
+## AI ツールへの登録
+
+どのツールでも、`ptcg` の場所はフルパスで書くのが確実です（`which ptcg`、Windows は `where ptcg` で確かめられます）。登録したら AI ツールを再起動し、「ptcg のデータの作成日を教えて」などと頼んで動くことを確かめてください。
+
+### Claude Desktop
+
+設定ファイルを開き、`mcpServers` に `ptcg` を足します（Claude Desktop の「設定」→「開発者」→「設定を編集」からも開けます）。
+
+| OS | 設定ファイル |
+|---|---|
+| macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+| Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
+
+```json
+{
+  "mcpServers": {
+    "ptcg": {
+      "command": "/Users/<ユーザー>/.local/bin/ptcg",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Windows では `"command": "C:\\tools\\ptcg\\ptcg.exe"` のように `\` を 2 つ重ねて書きます。
+
+### Claude Code
+
+```sh
+claude mcp add --scope user ptcg -- ptcg mcp     # すべてのプロジェクトで使う
+```
+
+MCP の代わりに（または一緒に）Skill としても使えます。アーカイブの `skills/ptcg` をコピーすると、Claude Code が CLI の使い方を覚えた状態で `ptcg` を呼びます。
+
+```sh
+mkdir -p ~/.claude/skills && cp -r skills/ptcg ~/.claude/skills/
+```
+
+### Codex CLI
+
+```sh
+codex mcp add ptcg -- ptcg mcp
+```
+
+または `~/.codex/config.toml` に書きます。
+
+```toml
+[mcp_servers.ptcg]
+command = "ptcg"
+args = ["mcp"]
+```
+
+### Cursor
+
+`~/.cursor/mcp.json`（すべてのプロジェクト）か、プロジェクトの `.cursor/mcp.json` に書きます。
+
+```json
+{
+  "mcpServers": {
+    "ptcg": { "command": "ptcg", "args": ["mcp"] }
+  }
+}
+```
+
+### VS Code（GitHub Copilot のエージェント）
+
+ワークスペースの `.vscode/mcp.json` に書きます（コマンドパレットの「MCP: Add Server」からも足せます）。
+
+```json
+{
+  "servers": {
+    "ptcg": { "type": "stdio", "command": "ptcg", "args": ["mcp"] }
+  }
+}
+```
+
+### MCP に対応していない AI
+
+コマンドを実行できる AI なら、最初に「`ptcg guide` を読んでから、ポケモンカードのことは `ptcg` コマンドで調べて答えて」と指示します。
+
+## 開発者向けの文書
+
+| 文書 | 内容 |
+|---|---|
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 開発の準備、データの集め方、ビルドとテスト、困ったとき |
+| [docs/RELEASE.md](docs/RELEASE.md) | コミットメッセージの書き方、版の付け方、CHANGELOG とリリースノート、リリースの手順 |
+| [docs/DESIGN.md](docs/DESIGN.md) | 設計書（データの形、検索・デッキ・確率の規則、CLI と MCP の仕様） |
+| [CHANGELOG.md](CHANGELOG.md) | 変更履歴（リリースのときに自動で作る） |
