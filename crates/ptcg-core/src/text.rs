@@ -33,6 +33,31 @@ pub fn unescape_html(s: &str) -> String {
         .replace("&amp;", "&")
 }
 
+/// 公式のデータのカード名を表示用の文字列にする。
+///
+/// 文字参照を戻し、名前に残っているアイコンのタグを文字にする
+/// （M マーク → `M`、プリズムスター → `◇`。ほかのタグは消す）。
+pub fn clean_name(s: &str) -> String {
+    let s = unescape_html(s);
+    if !s.contains('<') {
+        return s;
+    }
+    let s = s
+        .replace(r#"<span class="pcg pcg-megamark"></span>"#, "M")
+        .replace(r#"<span class="pcg pcg-prismstar"></span>"#, "◇");
+    let mut out = String::with_capacity(s.len());
+    let mut in_tag = false;
+    for c in s.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' if in_tag => in_tag = false,
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.trim().to_string()
+}
+
 /// 先頭の ASCII 数字の並びを数にする（`"30+"` → 30、`""` や `"×"` → None）。
 pub fn leading_number(s: &str) -> Option<u32> {
     let digits: String = s.chars().take_while(|c| c.is_ascii_digit()).collect();
@@ -50,6 +75,23 @@ mod tests {
     #[test]
     fn normalize_kana_and_width() {
         assert_eq!(normalize("ぴかちゅうＶ"), "ピカチュウv");
+    }
+
+    #[test]
+    fn clean_name_replaces_icons() {
+        assert_eq!(
+            clean_name(r#"<span class="pcg pcg-megamark"></span>リザードンEX"#),
+            "MリザードンEX"
+        );
+        assert_eq!(
+            clean_name(r#"ネクロズマ<span class="pcg pcg-prismstar"></span>"#),
+            "ネクロズマ◇"
+        );
+        assert_eq!(
+            clean_name("セレビィ&amp;フシギバナGX"),
+            "セレビィ&フシギバナGX"
+        );
+        assert_eq!(clean_name("<b>ピカチュウ</b>"), "ピカチュウ");
     }
 
     #[test]

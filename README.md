@@ -21,14 +21,14 @@
 
 ## インストール
 
-[Releases](../../releases) から環境に合うアーカイブを取得します。リポジトリが非公開なので、ブラウザで GitHub にログインして取得するか、`gh` で取得します。
+[Releases](../../releases) から環境に合うアーカイブを取得します。
 
-| 環境 | ファイル |
-|---|---|
-| Windows (x86_64) | `ptcg-<版>-windows-x86_64.zip` |
-| macOS (Apple シリコン) | `ptcg-<版>-macos-arm64.tar.gz` |
-| macOS (Intel) | `ptcg-<版>-macos-x86_64.tar.gz` |
-| Linux / WSL (x86_64) | `ptcg-<版>-linux-x86_64.tar.gz` |
+| 環境                   | ファイル                        |
+| ---------------------- | ------------------------------- |
+| Windows (x86_64)       | `ptcg-<版>-windows-x86_64.zip`  |
+| macOS (Apple シリコン) | `ptcg-<版>-macos-arm64.tar.gz`  |
+| macOS (Intel)          | `ptcg-<版>-macos-x86_64.tar.gz` |
+| Linux / WSL (x86_64)   | `ptcg-<版>-linux-x86_64.tar.gz` |
 
 アーカイブの中身は `ptcg`（Windows は `ptcg.exe`）と `skills/ptcg/SKILL.md` です。インストールしたら `ptcg info` で収録データの日付と枚数を確かめてください。
 
@@ -80,12 +80,12 @@ ptcg card search --dex 6                          # 図鑑番号（ex・V など
 ptcg card search ピカチュウ --limit 50 --offset 50 # 51〜100 件目
 ```
 
-| 条件 | オプション |
-|---|---|
-| カード全体 | `--text` `--category` `--kind` `--regulation` `--set` `--number` `--rarity` `--illustrator` |
-| ポケモン | `--type` `--stage` `--hp-min` `--hp-max` `--dex` `--weakness` `--resistance` `--retreat-max` `--ability` `--has-ability` `--no-ability` |
-| ワザ（同じ 1 つのワザがすべてを満たす） | `--attack` `--damage-min` `--cost-max` |
-| 出力 | `--sort newest\|oldest\|hp\|damage` `--limit`（既定 20、0 で全件）`--offset` `--json` |
+| 条件                                    | オプション                                                                                                                              |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| カード全体                              | `--text` `--category` `--kind` `--regulation` `--set` `--number` `--rarity` `--illustrator`                                             |
+| ポケモン                                | `--type` `--stage` `--hp-min` `--hp-max` `--dex` `--weakness` `--resistance` `--retreat-max` `--ability` `--has-ability` `--no-ability` |
+| ワザ（同じ 1 つのワザがすべてを満たす） | `--attack` `--damage-min` `--cost-max`                                                                                                  |
+| 出力                                    | `--sort newest\|oldest\|hp\|damage` `--limit`（既定 20、0 で全件）`--offset` `--json`                                                   |
 
 指定できる値は `ptcg card values <type|stage|kind|rarity|regulation|set|category>` で確かめられます。
 
@@ -157,19 +157,19 @@ ptcg mcp       # MCP サーバーとして起動する
 
 `ptcg mcp` は標準入出力で通信する MCP サーバーです。AI ツールの設定に「コマンド `ptcg`、引数 `mcp`」として登録すると、AI が次のツールを使えるようになります。
 
-| ツール | 内容 |
-|---|---|
-| `search_cards` | 条件でカードを検索する（結果は要約。1〜100 件） |
-| `get_cards` | カードID で詳細（効果文、コスト、弱点など）を取得する（1〜20 件） |
-| `list_values` | 検索条件に指定できる値の一覧 |
-| `get_index_info` | 収録データの作成日と枚数 |
-| `check_deck` | デッキのルールの検証とマリガン率 |
-| `deck_odds` | デッキの引きの確率 |
-| `calc_odds` | 山札から引く確率（超幾何分布） |
-| `import_deck_code` | 公式サイトのデッキコードを読み込む（通信する） |
-| `register_deck` | デッキを公式サイトに保存してデッキコードを発行する（通信する。頼んだときだけ使われる） |
-| `collection_list` | 所持カードの一覧 |
-| `collection_missing` | デッキに足りない所持カード |
+| ツール               | 内容                                                                                   |
+| -------------------- | -------------------------------------------------------------------------------------- |
+| `search_cards`       | 条件でカードを検索する（結果は要約。1〜100 件）                                        |
+| `get_cards`          | カードID で詳細（効果文、コスト、弱点など）を取得する（1〜20 件）                      |
+| `list_values`        | 検索条件に指定できる値の一覧                                                           |
+| `get_index_info`     | 収録データの作成日と枚数                                                               |
+| `check_deck`         | デッキのルールの検証とマリガン率                                                       |
+| `deck_odds`          | デッキの引きの確率                                                                     |
+| `calc_odds`          | 山札から引く確率（超幾何分布）                                                         |
+| `import_deck_code`   | 公式サイトのデッキコードを読み込む（通信する）                                         |
+| `register_deck`      | デッキを公式サイトに保存してデッキコードを発行する（通信する。頼んだときだけ使われる） |
+| `collection_list`    | 所持カードの一覧                                                                       |
+| `collection_missing` | デッキに足りない所持カード                                                             |
 
 所持カードの追加・削減は MCP からはできません（AI が勝手に書き換えないため）。CLI の `ptcg collection add` で行います。
 
@@ -188,10 +188,10 @@ AI への頼み方の例：
 
 設定ファイルを開き、`mcpServers` に `ptcg` を足します（Claude Desktop の「設定」→「開発者」→「設定を編集」からも開けます）。
 
-| OS | 設定ファイル |
-|---|---|
-| macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
-| Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
+| OS      | 設定ファイル                                                      |
+| ------- | ----------------------------------------------------------------- |
+| macOS   | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+| Windows | `%APPDATA%\Claude\claude_desktop_config.json`                     |
 
 ```json
 {
@@ -263,7 +263,12 @@ copilot mcp list                          # 登録を確かめる
 ```json
 {
   "mcpServers": {
-    "ptcg": { "type": "local", "command": "ptcg", "args": ["mcp"], "tools": ["*"] }
+    "ptcg": {
+      "type": "local",
+      "command": "ptcg",
+      "args": ["mcp"],
+      "tools": ["*"]
+    }
   }
 }
 ```
@@ -282,9 +287,9 @@ ChatGPT（Web・デスクトップアプリ）は、手元のパソコンで動�
 
 ## 開発者向けの文書
 
-| 文書 | 内容 |
-|---|---|
-| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 開発の準備、データの集め方、ビルドとテスト、困ったとき |
-| [docs/RELEASE.md](docs/RELEASE.md) | コミットメッセージの書き方、版の付け方、CHANGELOG とリリースノート、リリースの手順 |
-| [docs/DESIGN.md](docs/DESIGN.md) | 設計書（データの形、検索・デッキ・確率の規則、CLI と MCP の仕様） |
-| [CHANGELOG.md](CHANGELOG.md) | 変更履歴（リリースのときに自動で作る） |
+| 文書                                       | 内容                                                                               |
+| ------------------------------------------ | ---------------------------------------------------------------------------------- |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 開発の準備、データの集め方、ビルドとテスト、困ったとき                             |
+| [docs/RELEASE.md](docs/RELEASE.md)         | コミットメッセージの書き方、版の付け方、CHANGELOG とリリースノート、リリースの手順 |
+| [docs/DESIGN.md](docs/DESIGN.md)           | 設計書（データの形、検索・デッキ・確率の規則、CLI と MCP の仕様）                  |
+| [CHANGELOG.md](CHANGELOG.md)               | 変更履歴（リリースのときに自動で作る）                                             |

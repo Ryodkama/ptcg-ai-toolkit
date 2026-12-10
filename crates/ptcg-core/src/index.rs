@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::card::{Ability, Attack, Card, Category, PokemonInfo, WeakResist};
 use crate::dexname::DexNames;
-use crate::text::{normalize, unescape_html};
+use crate::text::{clean_name, normalize};
 
 macro_rules! data_file {
     ($name:literal) => {
@@ -70,6 +70,9 @@ struct RawIndex {
     rar: BTreeMap<String, Vec<u32>>,
     #[serde(default)]
     tk: BTreeMap<String, Vec<u32>>,
+    /// 公式の検索に出てこない別の刷り（ミラー版など）→ 代表のカードID。
+    #[serde(default)]
+    alt: BTreeMap<String, u32>,
 }
 
 #[derive(Deserialize, Default)]
@@ -278,8 +281,8 @@ impl CardIndex {
         }
 
         // 2. 種類と元の種類
-        let kinds = pick_kinds(&raw.tk, &[]);
-        let base_kinds = pick_kinds(&raw.tk, &["ace", "eace"]);
+        let mut kinds = pick_kinds(&raw.tk, &[]);
+        let mut base_kinds = pick_kinds(&raw.tk, &["ace", "eace"]);
 
         // 3. 図鑑
         let dex: HashMap<u32, String> = raw
@@ -301,6 +304,26 @@ impl CardIndex {
             }
         }
 
+        // 別の刷りは、レアリティ・種類・レギュレーションを代表のカードから引き継ぐ
+        // （公式の検索に出てこないので、検索から作る rar・tk・レギュレーションに入らないため）
+        for (alt, rep) in &raw.alt {
+            let Ok(alt) = alt.parse::<u32>() else {
+                continue;
+            };
+            if let Some(r) = rarity.get(rep).copied() {
+                rarity.entry(alt).or_insert(r);
+            }
+            if let Some(k) = kinds.get(rep).copied() {
+                kinds.entry(alt).or_insert(k);
+            }
+            if let Some(k) = base_kinds.get(rep).copied() {
+                base_kinds.entry(alt).or_insert(k);
+            }
+            if let Some(r) = reg_map.get(rep).cloned() {
+                reg_map.entry(alt).or_insert(r);
+            }
+        }
+
         // 5. カードごと
         let mut cards = Vec::with_capacity(raw.cards.len());
         let mut set_order: Vec<String> = Vec::new();
@@ -308,7 +331,7 @@ impl CardIndex {
         for (id, name, set, file) in &raw.cards {
             let id = *id;
             let key = id.to_string();
-            let name = unescape_html(name);
+            let name = clean_name(name);
             let det = raw.det.get(&key).filter(|d| !is_empty_det(d));
             let category = if file.contains("_T_") {
                 Category::Trainer
@@ -392,5 +415,38 @@ impl CardIndex {
             .binary_search_by_key(&id, |c| c.id)
             .ok()
             .map(|i| &self.cards[i])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn alternate_prints_inherit_from_representative() {
+        let index = r#"{
+          "built": "2026-12-10", "imgBase": "https://img/", "sets": {}, "dex": {},
+          "cards": [
+            [1, "ズバット", "SV2a", "000001_P_ZUBATTO.jpg"],
+            [2, "<span class=\"pcg pcg-megamark\"></span>リザードンEX", "XY2", "000002_P_MRIZADON.jpg"],
+            [3, "ズバット", "SV2a", "000003_P_ZUBATTO.jpg"],
+            [4, "ハイパーボール", "SV2a", "000004_T_HYPER.jpg"],
+            [5, "ハイパーボール", "SV2a", "000005_T_HYPER.jpg"]
+          ],
+          "rar": {"C": [1], "U": [4]},
+          "tk": {"tr": [4]},
+          "alt": {"3": 1, "5": 4}
+        }"#;
+        let regs = r#"{"built": "x", "standard": [1, 4], "extra": [1, 4], "hall": [1, 2, 4]}"#;
+        let idx = CardIndex::from_sources(index, None, Some(regs)).unwrap();
+        let z = idx.get(3).unwrap();
+        assert_eq!(z.rarity.as_deref(), Some("C"));
+        assert_eq!(z.regulations, vec!["standard", "extra", "hall"]);
+        let h = idx.get(5).unwrap();
+        assert_eq!(
+            (h.kind.as_deref(), h.base_kind.as_deref()),
+            (Some("tr"), Some("tr"))
+        );
+        assert_eq!(idx.get(2).unwrap().name, "MリザードンEX");
     }
 }
