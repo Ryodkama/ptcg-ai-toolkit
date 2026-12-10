@@ -81,7 +81,13 @@ $INFO
 | macOS (Intel) | ptcg-$VERSION-macos-x86_64.tar.gz |
 | Linux / WSL (x86_64、静的リンク) | ptcg-$VERSION-linux-x86_64.tar.gz |
 
-非公開リポジトリなので、コマンドで取得するときは gh を使います。
+次の 1 行でインストールできます（macOS・Linux・WSL。Windows は README を見てください）。リポジトリが非公開の間は、gh でログインしてから README の「リポジトリが非公開のとき」の方法で実行します。
+
+\`\`\`sh
+curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | PTCG_VERSION=$TAG bash
+\`\`\`
+
+手動で取得するときは次のとおりです。
 
 \`\`\`sh
 gh release download $TAG -R $REPO -p 'ptcg-$VERSION-macos-arm64.tar.gz' -p SHA256SUMS
