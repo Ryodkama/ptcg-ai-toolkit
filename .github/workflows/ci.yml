@@ -1,0 +1,32 @@
+# fmt・clippy・テストを macOS・Linux・Windows で実行する。
+# カードのデータ（data/*.json）は git に入れないので、空のデータでビルドする。
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.1
+          components: rustfmt, clippy
+      - name: 空のデータを置く
+        shell: bash
+        run: |
+          mkdir -p data
+          echo '{"v":1,"built":"","source":"www.pokemon-card.com","imgBase":"https://www.pokemon-card.com/assets/images/card_images/large/","sets":{},"dex":{},"cards":[]}' > data/pkhof-cards.json
+          echo '{"v":1,"built":"","cards":{}}' > data/card-texts.json
+          echo '{"built":"","standard":[],"extra":[],"hall":[]}' > data/regulations.json
+      - run: cargo fmt --check
+        if: matrix.os == 'ubuntu-latest'
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
