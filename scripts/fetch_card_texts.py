@@ -65,6 +65,9 @@ ABILITY_WORDS = ("特性", "パワー", "ボディー", "能力")
 EVO_PREFIXES = ("SV", "M")
 EVO_OLD_SETS = {"MPS08", "MDB", "MG_pcgbw", "MMB-P", "MMB-S"}
 EVO_HEAD = '<h2 class="mt20">進化</h2>'
+# 名前の中のアイコン（ptcg-core の text::clean_name と同じ）
+NAME_ICONS = {"megamark": "M", "prismstar": "◇"}
+NAME_ICON_RE = re.compile(r'<span class="pcg pcg-([a-z]+)">\s*</span>')
 EVO_TOKEN_RE = re.compile(
     r'<div class="evolution evbox">'
     r'|<div class="(evolution|(?:evolution )?in-box) ev_(on|off)">\s*<a[^>]*>(.*?)</a>\s*(<div class="arrow_)?',
@@ -242,6 +245,11 @@ def parse_det(page):
     return [ptype, stage, hp, dex, number, abilities, attacks]
 
 
+def clean_name(fragment):
+    """カード名の HTML を文字列にする。M マークなどのアイコンは文字に直す。"""
+    return clean(NAME_ICON_RE.sub(lambda m: NAME_ICONS.get(m.group(1), ""), fragment))
+
+
 def evolution_section(page):
     """「進化」の節の HTML。無ければ空文字。"""
     page = re.sub(r"\s+", " ", page.replace("&nbsp;", " "))
@@ -265,7 +273,7 @@ def parse_evolution(section):
         if m.group(1) is None:
             units.append({"box": True, "items": []})
             continue
-        item = (clean(m.group(3)), m.group(2) == "on", bool(m.group(4)))
+        item = (clean_name(m.group(3)), m.group(2) == "on", bool(m.group(4)))
         if m.group(1) == "evolution":
             units.append({"box": False, "items": [item]})
         elif units and units[-1]["box"]:
@@ -331,30 +339,37 @@ def load_cache(path=CACHE):
     return {}
 
 
-def evo_targets(index):
-    """進化の系統を取るポケモンの {カードID: (名前, 記号, 進化段階)}。"""
-    det = index.get("det", {})
+def evo_targets(index, det_cache):
+    """進化の系統を取るポケモンの {カードID: (名前, 記号, 進化段階)}。
+
+    進化段階は .cache/details.json から取り、無ければ None（索引を作り直した直後の新しいカードなど）。
+    """
+    det = {**index.get("det", {}), **{k: v for k, v in det_cache.items() if v}}
     out = {}
     for c in index["cards"]:
         if "_P_" in c[3] and c[2].startswith(EVO_PREFIXES) and c[2] not in EVO_OLD_SETS:
             d = det.get(str(c[0]))
             if d and not d[0]:  # 画像ファイル名が _P_ の基本エネルギー
                 continue
-            out[str(c[0])] = (c[1], c[2], d[1] if d else "")
+            out[str(c[0])] = (c[1], c[2], d[1] if d else None)
     return out
 
 
 STAGE_LEVELS = {"1進化": 1, "2進化": 2}
 
 
-def report_evolutions(index, evolutions, evo_cache):
+def report_evolutions(targets, evolutions, evo_cache):
     """進化元が取れなかったか確かでない進化ポケモンを表示してファイルに書く。"""
     rows = []
-    for card_id, (name, sym, stage) in evo_targets(index).items():
+    for card_id, (name, sym, stage) in targets.items():
         if stage == "たね":
             continue
         evo = evolutions.get(card_id)
-        if card_id not in evo_cache:
+        if stage is None and evo and evo["from"]:
+            continue
+        if stage is None:
+            reason = "進化段階が不明"
+        elif card_id not in evo_cache:
             reason = "未取得"
         elif evo_cache[card_id] is None:
             reason = "ページが無い"
@@ -366,11 +381,9 @@ def report_evolutions(index, evolutions, evo_cache):
             reason = "進化元が複数"
         elif evo.get("by_stage"):
             reason = "進化段階から進化元を決めた"
-        elif stage in STAGE_LEVELS and evo["stage"] != STAGE_LEVELS[stage]:
-            reason = "進化段階と系統の位置が合わない"
         else:
             continue
-        rows.append(f"{card_id}\t{name}\t{sym}\t{stage}\t{reason}")
+        rows.append(f"{card_id}\t{name}\t{sym}\t{stage or ''}\t{reason}")
     os.makedirs(os.path.dirname(EVO_MISSING), exist_ok=True)
     with open(EVO_MISSING, "w", encoding="utf-8") as f:
         f.write("ID\t名前\t記号\t進化段階\t理由\n")
@@ -380,17 +393,17 @@ def report_evolutions(index, evolutions, evo_cache):
         print("  " + r)
 
 
-def export_evolutions(index, evo_cache):
-    """キャッシュの節を解析して書き出し、取れなかったものを表示する。"""
-    targets = evo_targets(index)
+def export_evolutions(index, det_cache, evo_cache):
+    """今の対象のうちキャッシュにあるものを解析して書き出し、取れなかったものを表示する。"""
+    targets = evo_targets(index, det_cache)
     evolutions = {}
-    for card_id, section in sorted(evo_cache.items(), key=lambda x: int(x[0])):
-        evo = parse_evolution(section) if section else None
+    for card_id in sorted(targets, key=int):
+        evo = parse_evolution(evo_cache.get(card_id))
         if not evo:
             continue
         # 系統の位置が進化段階と合わなければ、進化段階の 1 つ下の段を進化元にする
         # （カジッチュから進化するアップリューが、カミッチュの上に並ぶなど）
-        level = STAGE_LEVELS.get(targets.get(card_id, ("", "", ""))[2])
+        level = STAGE_LEVELS.get(targets[card_id][2])
         if level and evo["stage"] != level and level <= len(evo["line"]) - 1:
             evo["from"] = evo["line"][level - 1]
             evo["by_stage"] = True
@@ -398,7 +411,7 @@ def export_evolutions(index, evo_cache):
     cards = {k: {"from": v["from"], "line": v["line"]} for k, v in evolutions.items()}
     write_json(EVO_OUTPUT, {"v": 1, "built": datetime.date.today().isoformat(), "cards": cards})
     print(f"{EVO_OUTPUT} に書き出しました: {len(cards)} 枚")
-    report_evolutions(index, evolutions, evo_cache)
+    report_evolutions(targets, evolutions, evo_cache)
 
 
 def export(cache, det_cache):
@@ -426,19 +439,26 @@ def main(argv):
     cache = load_cache()
     det_cache = load_cache(DET_CACHE)
     evo_cache = load_cache(EVO_CACHE)
+    if argv[:1] == ["--merge"]:
+        export(cache, det_cache)
+        if os.path.exists(INDEX):
+            with open(INDEX, encoding="utf-8") as f:
+                export_evolutions(json.load(f), det_cache, evo_cache)
+        else:
+            print("data/pkhof-cards.json が無いので、進化の系統は書き出しません")
+        return
     if not os.path.exists(INDEX):
         sys.exit("data/pkhof-cards.json がありません。先に mise run data を実行してください")
     with open(INDEX, encoding="utf-8") as f:
         index = json.load(f)
-    if argv[:1] == ["--merge"]:
-        export(cache, det_cache)
-        export_evolutions(index, evo_cache)
-        return
     evolution_only = argv[:1] == ["--evolution"]
     pokemon = {str(c[0]) for c in index["cards"] if "_P_" in c[3]}
-    targets = evo_targets(index)
-    # 進化の系統は、たね以外が未取得なら取り直す
+    targets = evo_targets(index, det_cache)
+    # 進化の系統は、たね以外と進化段階が不明なものが未取得なら取得する
     evo_todo = {k for k, v in targets.items() if v[2] != "たね" and k not in evo_cache}
+    if evolution_only:
+        unknown = sum(1 for k in evo_todo if targets[k][2] is None)
+        print(f"進化ポケモン {len(evo_todo) - unknown} 枚、進化段階が不明 {unknown} 枚")
     todo = [
         str(c[0])
         for c in index["cards"]
@@ -454,7 +474,7 @@ def main(argv):
     def save():
         if not evolution_only:
             write_json(CACHE, cache)
-            write_json(DET_CACHE, det_cache)
+        write_json(DET_CACHE, det_cache)
         write_json(EVO_CACHE, evo_cache)
 
     try:
@@ -463,8 +483,8 @@ def main(argv):
                 page = fetch(card_id)
                 if not evolution_only:
                     cache[card_id] = parse(page) if page else None
-                    if card_id in pokemon:
-                        det_cache[card_id] = parse_det(page) if page else None
+                if card_id in pokemon and (not evolution_only or card_id not in det_cache):
+                    det_cache[card_id] = parse_det(page) if page else None
                 if card_id in targets:
                     # 節の HTML を残し、解析の規則を直しても取り直さずに済むようにする
                     evo_cache[card_id] = evolution_section(page) if page else None
@@ -479,7 +499,7 @@ def main(argv):
         save()
     if not evolution_only:
         export(cache, det_cache)
-    export_evolutions(index, evo_cache)
+    export_evolutions(index, det_cache, evo_cache)
 
 
 if __name__ == "__main__":
