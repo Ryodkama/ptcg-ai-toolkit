@@ -1,7 +1,7 @@
 //! 表と JSON の出力。
 
 use anyhow::Result;
-use ptcg_core::{Card, CardIndex, SearchQuery, ValueField, vocab};
+use ptcg_core::{Card, CardIndex, SearchQuery, ValueField, roles, vocab};
 use serde::Serialize;
 use serde_json::json;
 
@@ -144,6 +144,19 @@ pub fn show(c: &Card, json: bool) -> Result<()> {
     for t in &c.texts {
         indent_text(t);
     }
+    let role_labels = |codes: &[&str]| {
+        codes
+            .iter()
+            .map(|r| vocab::label(roles::ROLES, r))
+            .collect::<Vec<_>>()
+            .join("、")
+    };
+    if !c.roles.is_empty() {
+        println!("  役割: {}", role_labels(&c.roles));
+    }
+    if !c.attack_roles.is_empty() {
+        println!("  ワザの役割: {}", role_labels(&c.attack_roles));
+    }
     for r in &c.rules {
         println!("  特別なルール: {r}");
     }
@@ -162,7 +175,8 @@ pub fn values(index: &CardIndex, field: ValueField, json: bool) -> Result<()> {
     }
     for v in &list {
         let desc = match (&v.label, v.cards, v.official) {
-            (Some(l), _, _) => l.clone(),
+            (Some(l), Some(n), _) => format!("{l}（{n} 枚）"),
+            (Some(l), None, _) => l.clone(),
             (None, Some(n), Some(o)) => format!("{n} 枚（公式の枚数 {o}）"),
             (None, Some(n), None) => format!("{n} 枚"),
             _ => String::new(),

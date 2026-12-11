@@ -62,6 +62,12 @@ pub struct Card {
     pub illustrator: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pokemon: Option<PokemonInfo>,
+    /// 役割（`roles::ROLES` のコード）。トレーナーズ・エネルギーの効果文と特性から判定する。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<&'static str>,
+    /// ワザの効果文から判定した役割。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub attack_roles: Vec<&'static str>,
     pub image_url: String,
     pub page_url: String,
     /// ACE SPEC で上書きする前の種類。

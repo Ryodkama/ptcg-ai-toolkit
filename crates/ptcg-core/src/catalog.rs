@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use crate::card::Category;
 use crate::index::CardIndex;
-use crate::vocab;
+use crate::{roles, vocab};
 
 #[derive(Debug, Clone, Serialize)]
 pub struct IndexInfo {
@@ -29,10 +29,11 @@ pub enum ValueField {
     Rarity,
     Regulation,
     Set,
+    Role,
 }
 
 impl ValueField {
-    pub const ALL: [ValueField; 7] = [
+    pub const ALL: [ValueField; 8] = [
         ValueField::Category,
         ValueField::Type,
         ValueField::Stage,
@@ -40,6 +41,7 @@ impl ValueField {
         ValueField::Rarity,
         ValueField::Regulation,
         ValueField::Set,
+        ValueField::Role,
     ];
 
     pub fn code(self) -> &'static str {
@@ -51,6 +53,7 @@ impl ValueField {
             ValueField::Rarity => "rarity",
             ValueField::Regulation => "regulation",
             ValueField::Set => "set",
+            ValueField::Role => "role",
         }
     }
 
@@ -148,6 +151,20 @@ impl CardIndex {
                     .filter_map(|c| c.pokemon.as_ref().map(|p| p.stage.as_str())),
             ),
             ValueField::Rarity => counted(self.cards.iter().filter_map(|c| c.rarity.as_deref())),
+            ValueField::Role => roles::ROLES
+                .iter()
+                .map(|(code, label)| ValueEntry {
+                    value: code.to_string(),
+                    label: Some(label.to_string()),
+                    cards: Some(
+                        self.cards
+                            .iter()
+                            .filter(|c| c.roles.contains(code) || c.attack_roles.contains(code))
+                            .count(),
+                    ),
+                    official: None,
+                })
+                .collect(),
             ValueField::Set => self
                 .sets
                 .iter()

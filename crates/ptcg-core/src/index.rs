@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::card::{Ability, Attack, Card, Category, PokemonInfo, WeakResist};
 use crate::dexname::DexNames;
+use crate::roles;
 use crate::text::{clean_name, normalize};
 
 macro_rules! data_file {
@@ -360,6 +361,19 @@ impl CardIndex {
             let rules = text.map(|t| t.rules.clone()).unwrap_or_default();
             let card_texts = text.map(|t| t.texts.clone()).unwrap_or_default();
             let text_key = build_text_key(pokemon.as_ref(), &rules, &card_texts);
+            let abilities = pokemon.iter().flat_map(|p| &p.abilities);
+            let roles = roles::classify_all(
+                card_texts
+                    .iter()
+                    .map(String::as_str)
+                    .chain(abilities.map(|a| a.text.as_str())),
+            );
+            let attack_roles = roles::classify_all(
+                pokemon
+                    .iter()
+                    .flat_map(|p| &p.attacks)
+                    .map(|a| a.text.as_str()),
+            );
 
             if !set_counts.contains_key(set) {
                 set_order.push(set.clone());
@@ -380,6 +394,8 @@ impl CardIndex {
                 rules,
                 illustrator: text.and_then(|t| t.illustrator.clone()),
                 pokemon,
+                roles,
+                attack_roles,
                 image_url: format!("{}{}/{}", raw.img_base, set, file),
                 page_url: format!("{PAGE_BASE}{id}"),
                 base_kind: base_kinds.get(&id).map(|s| s.to_string()),
@@ -448,5 +464,45 @@ mod tests {
             (Some("tr"), Some("tr"))
         );
         assert_eq!(idx.get(2).unwrap().name, "MリザードンEX");
+    }
+
+    #[test]
+    fn roles_are_used_by_search_and_deck_check() {
+        let index = r#"{
+          "built": "2026-12-11", "imgBase": "https://img/", "sets": {}, "dex": {},
+          "cards": [
+            [1, "ボスの指令", "SV1", "000001_T_BOSS.jpg"],
+            [2, "博士の研究", "SV1", "000002_T_HAKASE.jpg"],
+            [3, "ピカチュウ", "SV1", "000003_P_PIKACHU.jpg"]
+          ],
+          "det": {"3": ["electric", "たね", 60, 25, "", [], [["でんき", "20"]]]}
+        }"#;
+        let texts = r#"{"built": "2026-12-11", "cards": {
+          "1": {"texts": ["相手のベンチポケモンを1匹選び、バトルポケモンと入れ替える。", "サポートは、自分の番に1枚しか使えない。"]},
+          "2": {"texts": ["自分の手札をすべてトラッシュし、山札を7枚引く。"]},
+          "3": {"attacks": [{"name": "でんき", "text": "相手をマヒにする。", "cost": ["electric"], "damage": "20"}]}
+        }}"#;
+        let idx = CardIndex::from_sources(index, Some(texts), None).unwrap();
+        assert_eq!(idx.get(1).unwrap().roles, vec!["gust"]);
+        assert_eq!(idx.get(3).unwrap().attack_roles, vec!["status"]);
+        assert!(idx.get(3).unwrap().roles.is_empty());
+
+        let q = crate::SearchQuery {
+            roles: vec!["draw".into()],
+            ..Default::default()
+        };
+        let found: Vec<u32> = idx.search(&q).cards.iter().map(|c| c.id).collect();
+        assert_eq!(found, vec![2]);
+
+        let deck = idx
+            .parse_deck("ボスの指令 2\n博士の研究 4\nピカチュウ 4", None)
+            .unwrap();
+        let check = idx.check_deck(&deck, None);
+        let roles: Vec<(&str, u32)> = check
+            .roles
+            .iter()
+            .map(|r| (r.role.as_str(), r.count))
+            .collect();
+        assert_eq!(roles, vec![("draw", 4), ("gust", 2)]);
     }
 }

@@ -80,6 +80,8 @@ pub struct SearchQuery {
     pub rarity: Vec<String>,
     pub regulation: Option<String>,
     pub illustrator: Option<String>,
+    /// 役割のコード（`roles::ROLES`）。すべてを持つカード。特性・トレーナーズの役割とワザの役割のどちらでもよい。
+    pub roles: Vec<String>,
     // ポケモン
     pub ptype: Option<String>,
     pub stage: Option<String>,
@@ -198,6 +200,14 @@ impl<'q> Prepared<'q> {
             if !normalize(il).contains(s.as_str()) {
                 return false;
             }
+        }
+
+        if !q
+            .roles
+            .iter()
+            .all(|r| card.roles.contains(&r.as_str()) || card.attack_roles.contains(&r.as_str()))
+        {
+            return false;
         }
 
         if !self.wants_pokemon() {

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use ptcg_core::{
     Card, CardIndex, CardNumber, Category, Collection, SearchQuery, Sort, ValueField,
-    format_parse_errors, odds, vocab,
+    format_parse_errors, odds, roles, vocab,
 };
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -113,6 +113,7 @@ pub enum FieldArg {
     Rarity,
     Regulation,
     Set,
+    Role,
 }
 
 fn default_limit() -> usize {
@@ -140,6 +141,8 @@ pub struct SearchParams {
     pub rarity: Vec<String>,
     /// イラストレーターの名前の一部
     pub illustrator: Option<String>,
+    /// 役割のコードか日本語名（すべてを持つカード）。draw ドロー、search_pokemon ポケモンを探す、search_trainer トレーナーズを探す、search_energy エネルギーを探す、search_any 好きなカードを探す、evolve 進化の補助、accel エネルギーの加速、energy_move エネルギーの移動、recover トラッシュから回収、switch 入れ替え、retreat にげるの補助、gust 呼び出し、heal 回復、protect ダメージ軽減・HP 増加、damage_up ダメージ増加、spread ベンチ・ダメカンへの攻撃、status 特殊状態、extra_prize サイドを多くとる、hand_disrupt 手札干渉、energy_removal エネルギーを減らす、tool_removal どうぐ・スタジアムを除く、lock ロック、mill 相手の山札を削る
+    pub roles: Vec<String>,
     /// ポケモンのタイプのコードか日本語名（fire、炎 など）
     #[serde(rename = "type")]
     pub ptype: Option<String>,
@@ -188,6 +191,7 @@ impl Default for SearchParams {
             number: None,
             rarity: Vec::new(),
             illustrator: None,
+            roles: Vec::new(),
             ptype: None,
             stage: None,
             hp_min: None,
@@ -310,6 +314,10 @@ pub struct CardSummary {
     pub abilities: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub attacks: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub attack_roles: Vec<&'static str>,
 }
 
 impl From<&Card> for CardSummary {
@@ -338,6 +346,8 @@ impl From<&Card> for CardSummary {
                         .collect()
                 })
                 .unwrap_or_default(),
+            roles: c.roles.clone(),
+            attack_roles: c.attack_roles.clone(),
         }
     }
 }
@@ -401,6 +411,11 @@ fn to_query(p: &SearchParams) -> Result<SearchQuery, String> {
         rarity: p.rarity.clone(),
         regulation: p.regulation.map(|r| r.code().to_string()),
         illustrator: p.illustrator.clone(),
+        roles: p
+            .roles
+            .iter()
+            .map(|r| resolve(roles::ROLES, &Some(r.clone()), "役割", "role").map(Option::unwrap))
+            .collect::<Result<_, _>>()?,
         ptype: resolve(vocab::TYPES, &p.ptype, "タイプ", "type")?,
         stage: p.stage.clone(),
         hp_min: p.hp_min,
@@ -441,7 +456,7 @@ impl CardServer {
     }
 
     #[tool(
-        description = "ポケモンカードを条件で検索する。名前・効果文・タイプ・HP・ワザ・レギュレーションなどを組み合わせられる。結果は要約で、効果文は get_cards で取得する"
+        description = "ポケモンカードを条件で検索する。名前・効果文・タイプ・HP・ワザ・レギュレーション・役割（ドロー、ポケモンを探す、入れ替え、呼び出しなど）を組み合わせられる。結果は要約で、効果文は get_cards で取得する"
     )]
     async fn search_cards(
         &self,
@@ -489,7 +504,7 @@ impl CardServer {
     }
 
     #[tool(
-        description = "検索条件に指定できる値の一覧を取得する（タイプ、進化段階、種類、レアリティ、レギュレーション、エキスパンション）"
+        description = "検索条件に指定できる値の一覧を取得する（タイプ、進化段階、種類、レアリティ、レギュレーション、エキスパンション、役割）"
     )]
     async fn list_values(
         &self,
@@ -503,6 +518,7 @@ impl CardServer {
             FieldArg::Rarity => ValueField::Rarity,
             FieldArg::Regulation => ValueField::Regulation,
             FieldArg::Set => ValueField::Set,
+            FieldArg::Role => ValueField::Role,
         };
         ok_json(&self.index.values(field))
     }
@@ -515,7 +531,7 @@ impl CardServer {
     }
 
     #[tool(
-        description = "デッキのルールを検証する（60 枚ちょうど、同名 4 枚まで、ACE SPEC 1 枚まで、かがやく 1 枚まで、たねポケモン 1 枚以上、レギュレーション）。カード名の名寄せとマリガン率も返す"
+        description = "デッキのルールを検証する（60 枚ちょうど、同名 4 枚まで、ACE SPEC 1 枚まで、かがやく 1 枚まで、たねポケモン 1 枚以上、レギュレーション）。カード名の名寄せとマリガン率、役割の内訳（ドロー・サーチ・入れ替えなどの枚数）も返す"
     )]
     async fn check_deck(
         &self,

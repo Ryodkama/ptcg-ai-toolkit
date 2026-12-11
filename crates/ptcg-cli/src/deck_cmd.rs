@@ -53,6 +53,12 @@ fn print_check(c: &DeckCheck) {
     for w in &c.warnings {
         println!("注意: {w}");
     }
+    if !c.roles.is_empty() {
+        println!("役割の内訳（トレーナーズ・エネルギーと特性。ワザは数えない）:");
+        for r in &c.roles {
+            println!("  {} {} 枚: {}", r.label, r.count, r.cards.join("、"));
+        }
+    }
 }
 
 pub fn check(index: &CardIndex, file: &str, regulation: &str, json: bool) -> Result<()> {

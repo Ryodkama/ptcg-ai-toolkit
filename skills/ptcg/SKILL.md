@@ -21,8 +21,8 @@ description: 日本語版ポケモンカードゲーム（ポケカ）のカー�
 | `ptcg card search [NAME] [条件...]` | カードを検索する（条件は下の表）。既定は新しい順に 20 件 |
 | `ptcg card show <ID>` | カードの詳細（特性・ワザの効果文とコスト、弱点・抵抗力・にげる、特別なルール、トレーナーズの効果文、画像 URL） |
 | `ptcg card open <ID> [--image]` | カードの詳細ページ（`--image` なら画像）をブラウザで開く |
-| `ptcg card values <FIELD>` | 検索条件に指定できる値の一覧（category, type, stage, kind, rarity, regulation, set） |
-| `ptcg deck check <FILE> [--regulation standard]` | デッキのルールを検証する。`-` で標準入力。違反があると終了コード 1 |
+| `ptcg card values <FIELD>` | 検索条件に指定できる値の一覧（category, type, stage, kind, rarity, regulation, set, role） |
+| `ptcg deck check <FILE> [--regulation standard]` | デッキのルールを検証し、役割の内訳（ドロー・サーチ・入れ替えなどの枚数）を出す。`-` で標準入力。違反があると終了コード 1 |
 | `ptcg deck odds <FILE> [--seen 8]` | デッキの引きの確率（マリガン率、初手、N 枚目まで、サイド落ち） |
 | `ptcg deck import <CODE> [-o FILE]` | 公式サイトのデッキコードのデッキをテキストにする（通信する） |
 | `ptcg deck register <FILE> [--open]` | デッキを公式サイトに保存してデッキコードを発行する（通信する。ユーザーが頼んだときだけ） |
@@ -52,6 +52,7 @@ description: 日本語版ポケモンカードゲーム（ポケカ）のカー�
 | `--number` | カード番号（例 `139/108`、`SV9 12`、`SV9-012`） |
 | `--rarity` | レアリティ（`,` 区切りでどれか。例 `SAR,SR`） |
 | `--illustrator` | イラストレーターの名前の一部 |
+| `--role` | 役割（`,` 区切りはすべてを持つ。下の表。日本語名も可） |
 | `--type` | ポケモンのタイプ（`fire` や `炎`） |
 | `--stage` | 進化段階（`たね`、`1進化`、`2進化` など。完全一致） |
 | `--hp-min` / `--hp-max` | HP の下限・上限 |
@@ -80,7 +81,42 @@ ptcg card search りざーどん --json
 ptcg card search --type 雷 --hp-min 200 --regulation standard --json
 ptcg card search --cost-max 2 --damage-min 120 --sort damage --json
 ptcg card search --kind sp --text 山札を --json
+ptcg card search --kind sp --role draw --regulation standard --json
+ptcg card search --role search_pokemon,draw --json
 ```
+
+## 役割（--role）
+
+効果文の決まった言い回しから、カードに役割を付けています（推論ではなく規則で判定）。`roles` はトレーナーズ・エネルギーの効果文と特性から、`attack_roles` はワザの効果文から判定したものです。`--role` はどちらかに持っていれば一致します。
+
+| コード | 役割 | 例 |
+|---|---|---|
+| `draw` | ドロー | 博士の研究、ナンジャモ、山札の上から数枚を見て選ぶもの |
+| `search_pokemon` | ポケモンを探す | ネストボール、ハイパーボール、なかよしポフィン |
+| `search_trainer` | トレーナーズを探す | ペパー、ポケギア3.0 |
+| `search_energy` | エネルギーを探す | 大地の器 |
+| `search_any` | 好きなカードを探す | ピジョットex の特性 |
+| `evolve` | 進化の補助 | ふしぎなアメ |
+| `accel` | エネルギーの加速（山札・トラッシュ・手札からつける） | リザードンex の特性 |
+| `energy_move` | エネルギーの移動 | エネルギーつけかえ |
+| `recover` | トラッシュから回収 | 夜のタンカ、すごいつりざお |
+| `switch` | 自分のポケモンの入れ替え | ポケモンいれかえ |
+| `retreat` | にげるの補助 | ふうせん |
+| `gust` | 呼び出し（相手のポケモンを入れ替える） | ボスの指令、カウンターキャッチャー |
+| `heal` | 回復 | |
+| `protect` | ダメージ軽減・HP 増加 | ヒーローマント、マナフィの特性 |
+| `damage_up` | ダメージ増加 | マキシマムベルト |
+| `spread` | ベンチ・ダメカンへの攻撃 | |
+| `status` | 特殊状態 | |
+| `extra_prize` | サイドを多くとる | ブライア |
+| `hand_disrupt` | 手札干渉 | ナンジャモ、ジャッジマン |
+| `energy_removal` | エネルギーを減らす | 改造ハンマー |
+| `tool_removal` | どうぐ・スタジアムを除く | ロストスイーパー |
+| `lock` | ロック（相手が特性・ワザ・グッズなどを使えなくする） | 頂への雪道 |
+| `mill` | 相手の山札を削る | |
+
+- `ptcg deck check` は、`roles` の役割ごとに枚数とカードを出します（ワザの役割は数えません）。デッキを組むときや直すときは、この内訳でドロー・サーチ・入れ替えなどが足りているかを確かめます。
+- 規則で判定しているので、珍しい言い回しのカードは役割が付かないことや、ずれることがあります。大事なカードは `ptcg card show` で効果文を確かめてください。
 
 ## デッキの書き方
 

@@ -7,7 +7,7 @@ mod output;
 
 use anyhow::{Context, Result, anyhow};
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use ptcg_core::{CardIndex, CardNumber, Category, SearchQuery, Sort, ValueField, vocab};
+use ptcg_core::{CardIndex, CardNumber, Category, SearchQuery, Sort, ValueField, roles, vocab};
 
 #[derive(Parser)]
 #[command(
@@ -82,6 +82,7 @@ pub enum FieldArg {
     Rarity,
     Regulation,
     Set,
+    Role,
 }
 
 impl From<FieldArg> for ValueField {
@@ -94,6 +95,7 @@ impl From<FieldArg> for ValueField {
             FieldArg::Rarity => ValueField::Rarity,
             FieldArg::Regulation => ValueField::Regulation,
             FieldArg::Set => ValueField::Set,
+            FieldArg::Role => ValueField::Role,
         }
     }
 }
@@ -136,6 +138,9 @@ pub struct SearchArgs {
     /// イラストレーターの一部
     #[arg(long, help_heading = "カードの条件")]
     pub illustrator: Option<String>,
+    /// 役割（draw, search_pokemon, switch, gust など。, 区切りはすべてを持つ。一覧は ptcg card values role）
+    #[arg(long, value_delimiter = ',', help_heading = "カードの条件")]
+    pub role: Vec<String>,
 
     /// タイプ（fire や 炎）
     #[arg(long = "type", help_heading = "ポケモンの条件")]
@@ -338,6 +343,13 @@ pub fn to_query(a: &SearchArgs) -> Result<SearchQuery> {
             "regulation",
         )?,
         illustrator: a.illustrator.clone(),
+        roles: a
+            .role
+            .iter()
+            .map(|r| {
+                resolve_vocab(roles::ROLES, &Some(r.clone()), "役割", "role").map(Option::unwrap)
+            })
+            .collect::<Result<_>>()?,
         ptype: resolve_vocab(vocab::TYPES, &a.ptype, "タイプ", "type")?,
         stage: a.stage.clone(),
         hp_min: a.hp_min,

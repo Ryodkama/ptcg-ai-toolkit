@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::card::{Card, Category};
 use crate::index::CardIndex;
 use crate::search::{CardNumber, SearchQuery, Sort};
-use crate::vocab;
+use crate::{roles, vocab};
 
 pub const DECK_SIZE: u32 = 60;
 pub const MAX_SAME_NAME: u32 = 4;
@@ -137,6 +137,17 @@ pub struct DeckSummary {
     pub energy: u32,
 }
 
+/// デッキの中の、1 つの役割を持つカードの枚数。
+#[derive(Debug, Clone, Serialize)]
+pub struct RoleCount {
+    pub role: String,
+    pub label: String,
+    /// その役割を持つカードの合計枚数。
+    pub count: u32,
+    /// `名前×枚数` の一覧。
+    pub cards: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Issue {
     pub code: String,
@@ -158,6 +169,10 @@ pub struct CheckedEntry {
     pub stage: Option<String>,
     pub legal: bool,
     pub resolved_by: ResolvedBy,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub attack_roles: Vec<&'static str>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -168,6 +183,8 @@ pub struct DeckCheck {
     pub summary: DeckSummary,
     pub errors: Vec<Issue>,
     pub warnings: Vec<String>,
+    /// 役割の内訳（トレーナーズ・エネルギーの効果文と特性から判定したもの。ワザの役割は数えない）。
+    pub roles: Vec<RoleCount>,
     pub cards: Vec<CheckedEntry>,
 }
 
@@ -377,6 +394,8 @@ impl CardIndex {
                 stage: c.pokemon.as_ref().map(|p| p.stage.clone()),
                 legal,
                 resolved_by: e.resolved_by,
+                roles: c.roles.clone(),
+                attack_roles: c.attack_roles.clone(),
             });
         }
 
@@ -432,12 +451,30 @@ impl CardIndex {
             ));
         }
 
+        let roles = roles::ROLES
+            .iter()
+            .filter_map(|(code, label)| {
+                let with: Vec<&CheckedEntry> =
+                    cards.iter().filter(|e| e.roles.contains(code)).collect();
+                (!with.is_empty()).then(|| RoleCount {
+                    role: code.to_string(),
+                    label: label.to_string(),
+                    count: with.iter().map(|e| e.count).sum(),
+                    cards: with
+                        .iter()
+                        .map(|e| format!("{}×{}", e.name, e.count))
+                        .collect(),
+                })
+            })
+            .collect();
+
         DeckCheck {
             ok: errors.is_empty(),
             regulation: regulation.map(str::to_string),
             summary,
             errors,
             warnings: deck.warnings.clone(),
+            roles,
             cards,
         }
     }
