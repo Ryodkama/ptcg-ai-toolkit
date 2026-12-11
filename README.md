@@ -108,17 +108,21 @@ ptcg card search --cost-max 2 --damage-min 120 --sort damage   # エネルギー
 ptcg card search --kind sp --regulation standard  # スタンダードで使えるサポート
 ptcg card search --number "SV9 012/100"           # エキスパンション記号とカード番号
 ptcg card search --dex 6                          # 図鑑番号（ex・V などはカード名から推定）
+ptcg card search --kind sp --role draw --regulation standard   # スタンダードで使えるドローのサポート
+ptcg card search --role search_pokemon,draw       # ポケモンを探して、ドローもできるカード
 ptcg card search ピカチュウ --limit 50 --offset 50 # 51〜100 件目
 ```
 
 | 条件                                    | オプション                                                                                                                              |
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| カード全体                              | `--text` `--category` `--kind` `--regulation` `--set` `--number` `--rarity` `--illustrator`                                             |
+| カード全体                              | `--text` `--category` `--kind` `--regulation` `--set` `--number` `--rarity` `--illustrator` `--role`                                    |
 | ポケモン                                | `--type` `--stage` `--hp-min` `--hp-max` `--dex` `--weakness` `--resistance` `--retreat-max` `--ability` `--has-ability` `--no-ability` |
 | ワザ（同じ 1 つのワザがすべてを満たす） | `--attack` `--damage-min` `--cost-max`                                                                                                  |
 | 出力                                    | `--sort newest\|oldest\|hp\|damage` `--limit`（既定 20、0 で全件）`--offset` `--json`                                                   |
 
-指定できる値は `ptcg card values <type|stage|kind|rarity|regulation|set|category>` で確かめられます。
+指定できる値は `ptcg card values <type|stage|kind|rarity|regulation|set|category|role>` で確かめられます。
+
+`--role` の役割は、効果文の決まった言い回しからカードに付けたものです（ドロー、ポケモンを探す、トレーナーズを探す、エネルギーを探す、好きなカードを探す、進化の補助、エネルギーの加速、エネルギーの移動、トラッシュから回収、入れ替え、にげるの補助、呼び出し、回復、ダメージ軽減・HP 増加、ダメージ増加、ベンチ・ダメカンへの攻撃、特殊状態、サイドを多くとる、手札干渉、エネルギーを減らす、どうぐ・スタジアムを除く、ロック、相手の山札を削る）。コードと枚数は `ptcg card values role` で、カードごとの役割は `ptcg card show` で確かめられます。
 
 ```sh
 ptcg card show 45806          # カードの詳細（効果文、コスト、弱点・抵抗力・にげる、画像 URL）
@@ -143,7 +147,7 @@ id:45806 1           # カードID で版を指定
 名前で書いたカードは、指定したレギュレーションで使える最も新しい版になります。同じ名前で効果の違うカードがあるときは注意が出ます。
 
 ```sh
-ptcg deck check deck.txt                    # ルールの検証（既定はスタンダード。違反があると終了コード 1）
+ptcg deck check deck.txt                    # ルールの検証と役割の内訳（既定はスタンダード。違反があると終了コード 1）
 ptcg deck check deck.txt --regulation any   # レギュレーションを確かめない
 cat deck.txt | ptcg deck check -            # 標準入力から
 ptcg deck odds deck.txt                     # マリガン率、初手・8 枚目までに引ける確率、サイド落ち

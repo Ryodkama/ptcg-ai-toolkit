@@ -557,7 +557,7 @@ pub struct IndexInfo {               // JSON のフィールド順もこの順
     pub sets: usize,                 // index.sets の数
 }
 
-pub enum ValueField { Category, Type, Stage, Kind, Rarity, Regulation, Set }
+pub enum ValueField { Category, Type, Stage, Kind, Rarity, Regulation, Set, Role }
 
 #[derive(Serialize)]
 pub struct ValueEntry {              // None のフィールドは出さない
@@ -573,6 +573,49 @@ pub struct ValueEntry {              // None のフィールドは出さない
 
 ---
 
+### 4.7 カードの役割（crates/ptcg-core/src/roles.rs）
+
+AI がデッキを組んだり直したりするときに「ドローは何枚あるか」「呼び出しは入っているか」を数えられるよう、効果文からカードに役割を付けます。プレイヤーの間の呼び方（ドローソース、サーチ、入れ替え、呼び出し、エネ加速、回収、手札干渉、ロックなど）を元に、次の 23 種類にしています。表の順が表示の順です。
+
+| コード | 役割 | 判定の言い回し（文ごと） | 例 |
+|---|---|---|---|
+| `draw` | ドロー | 「山札」と「引く」。相手だけが主語の文は除く。山札の上の数枚を見て種類を問わず選ぶもの（アクロマの実験など）もドロー | 博士の研究、ナンジャモ |
+| `search_pokemon` | ポケモンを探す | 山札の対象（下記）に「ポケモン」があり、手札に加えるかベンチに出す | ネストボール、ハイパーボール |
+| `search_trainer` | トレーナーズを探す | 対象に「グッズ」「サポート」「スタジアム」「トレーナーズ」「どうぐ」 | ペパー、ポケギア3.0 |
+| `search_energy` | エネルギーを探す | 対象に「エネルギー」があり、手札に加える | 大地の器 |
+| `search_any` | 好きなカードを探す | 対象が「カード」（種類の指定なし） | ピジョットex の特性 |
+| `evolve` | 進化の補助 | 「進化させる」「とばして進化」「でも進化できる」 | ふしぎなアメ |
+| `accel` | エネルギーの加速 | 山札・トラッシュの対象がエネルギーで「につける」、または手札のエネルギーを「につける」（相手が主語の文は除く） | リザードンex の特性 |
+| `energy_move` | エネルギーの移動 | 「つけ替える」（相手のエネルギーを動かすものは除く） | エネルギーつけかえ |
+| `recover` | トラッシュから回収 | トラッシュの対象を手札に加える・ベンチに出す・山札にもどす | 夜のタンカ、すごいつりざお |
+| `switch` | 入れ替え | 「入れ替え」と自分のポケモン（「自分のバトルポケモン」「自分を」「このポケモンを」「おたがい」など） | ポケモンいれかえ |
+| `retreat` | にげるの補助 | 「にげる」「エネルギー」と「少なく」「なくなる」 | ふうせん |
+| `gust` | 呼び出し | 「入れ替え」と相手のポケモン（相手が選ぶ「ふきとばし」も含む） | ボスの指令 |
+| `heal` | 回復 | ダメージカウンターを「とる」、HP の「回復」、特殊状態を「回復させる」 | |
+| `protect` | ダメージ軽減・HP 増加 | 「ダメージを受けない」「効果を受けない」、受けるダメージの「-」、最大HP の「+」「大きくなる」、「弱点はなくなる」 | ヒーローマント |
+| `damage_up` | ダメージ増加 | 「ダメージ」と「「+」（受けるダメージと最大HP を除く） | マキシマムベルト |
+| `spread` | ベンチ・ダメカンへの攻撃 | 相手のベンチ・相手のポケモン全員などへのダメージ、相手へのダメカンを「のせる」「のせ替える」 | |
+| `status` | 特殊状態 | 相手を「どく」「やけど」「マヒ」「ねむり」「こんらん」に「する」 | |
+| `extra_prize` | サイドを多くとる | 「サイド」と「多くとる」 | ブライア |
+| `hand_disrupt` | 手札干渉 | 相手の手札をトラッシュ・山札にもどす、おたがいの手札を山札にもどす（文をまたいでもよい） | ナンジャモ、ジャッジマン |
+| `energy_removal` | エネルギーを減らす | 相手のポケモンについているエネルギーをトラッシュ・手札・山札・ロストゾーンへ | 改造ハンマー |
+| `tool_removal` | どうぐ・スタジアムを除く | 「どうぐ」「スタジアム」をトラッシュ・ロストゾーン・手札・山札へ | ロストスイーパー |
+| `lock` | ロック | 相手かおたがいについて「使えない」「なくなる」「にげられない」「そのワザは失敗」など。「しか使えない」、にげるのエネルギー、弱点、「少なくなる」は除く | 頂への雪道 |
+| `mill` | 相手の山札を削る | 「相手の山札」をトラッシュ・ロストゾーンへ | |
+
+判定の仕組み：
+
+- 効果文を「。」と改行で文に分け、文ごとに言い回しを探します。括弧で始まる補足の文（「（入れ替えは相手から行う。…）」）は見ません。トレーナーズの種類ごとの決まったルールの文（「グッズは、」「サポートは、」「ポケモンのどうぐは、」などで始まる文）は役割を持ちません（`is_rule_text`）。
+- 探す・回収する対象は、「山札から」「山札にある」「山札の」「トラッシュから」「トラッシュの」「トラッシュにある」の直後から最初の「を」までです（`object_near`）。直後が「選び」なら、その前の「〇〇を、」を対象にします（「ポケモンを、自分の山札から選び」）。「山札の上」「山札の下」「山札の一番」は対象の印にしません。
+- 山札の上の数枚を見る文（「山札を上から7枚見る。その中から…」「最初に出た…」）は、前の文で山札を見たことを覚えておき、「その中から」「その中の」「最初に出た」「見て、」の後ろを対象にします。
+- `Card.roles` はトレーナーズ・エネルギーの効果文と特性から、`Card.attack_roles` はワザの効果文から判定し、どちらも ROLES の順で重複なしです。索引を読み込むときに計算するので、データのファイルは増えません。
+
+規則で判定する理由と限界：効果文の言い回しはほぼ決まっていて（トレーナーズの効果文は種類ごとに数えると少ない）、規則なら毎回同じ結果になり、テストで固定でき、新しいカードもデータを取り直すだけで判定できます。LLM による一括の分類は、準備が要り、結果が揺れ、誤りに気づきにくいので使いません。珍しい言い回しのカードは役割が付かないか、ずれることがあります。2026-12-11 のデータでは、効果文 30204 件（トレーナーズ・エネルギー・特性に限ると 9534 件）のうち 18667 件（同 7810 件）に役割が付きます。付かない文の多くは、コインやダメージの計算だけのワザの文、エネルギーの種類を決める文です。
+
+規則を直すときは、`cargo run -p ptcg-core --example roles_report -- data/pkhof-cards.json data/card-texts.json [件数]` で、役割の付かなかった効果文を出てくる回数の多い順に表示できます。環境変数 `ROLE=コード` でその役割の付いた効果文（誤判定の確認）を、`NO_ATTACKS=1` でワザを除いた結果を表示します。
+
+---
+
 ## 5. 検索（crates/ptcg-core/src/search.rs）
 
 ### 5.1 SearchQuery
@@ -584,6 +627,7 @@ pub struct SearchQuery {
     pub name: Option<String>, pub text: Option<String>, pub category: Option<Category>,
     pub kind: Option<String>, pub set: Option<String>, pub number: Option<CardNumber>,
     pub rarity: Vec<String>, pub regulation: Option<String>, pub illustrator: Option<String>,
+    pub roles: Vec<String>, // 役割のコード（4.7 節）。すべてを roles か attack_roles に持つカード
     // ポケモン
     pub ptype: Option<String>, pub stage: Option<String>, pub hp_min: Option<u32>, pub hp_max: Option<u32>,
     pub dex: Option<u32>, pub weakness: Option<String>, pub resistance: Option<String>,
@@ -779,6 +823,7 @@ pub struct DeckCheck {
     pub summary: DeckSummary,          // {total, pokemon, basic_pokemon, trainer, energy}
     pub errors: Vec<Issue>,            // {code, message}
     pub warnings: Vec<String>,         // Deck.warnings をそのまま
+    pub roles: Vec<RoleCount>,         // 役割の内訳。{role, label, count, cards: ["名前×枚数", ...]}
     pub cards: Vec<CheckedEntry>,
 }
 pub struct CheckedEntry {
@@ -789,8 +834,12 @@ pub struct CheckedEntry {
     pub stage: Option<String>,         // ポケモンの詳細があれば進化段階。None なら出さない
     pub legal: bool,                   // レギュレーションを指定しなければ常に true
     pub resolved_by: ResolvedBy,
+    pub roles: Vec<&'static str>,      // カードの roles。空なら出さない
+    pub attack_roles: Vec<&'static str>, // カードの attack_roles。空なら出さない
 }
 ```
+
+`roles`（役割の内訳）は、ROLES の順に、その役割をカードの `roles` に持つ項目の枚数の合計と `名前×枚数` の一覧です。1 枚も無い役割は出しません。ワザの役割（`attack_roles`）は数えません（ワザは毎ターン 1 回しか使えず、デッキの潤滑の目安にならないため）。
 
 `summary` の pokemon・trainer・energy は大分類ごとの枚数、`basic_pokemon` は進化段階が `たね` の枚数です。
 
@@ -1054,6 +1103,7 @@ ptcg
 | `--number` | 文字列 | カードの条件 | `CardNumber::parse`。失敗すると `カード番号 {s} を読めません（例: 139/108、SV9 12、SV9-012）` |
 | `--rarity` | 文字列の並び、`,` 区切り（`value_delimiter = ','`） | カードの条件 | 値は検査しません |
 | `--illustrator` | 文字列 | カードの条件 | |
+| `--role` | `,` 区切りの文字列（すべてを持つ） | カードの条件 | 役割のコードか日本語名（4.7 節）。`vocab::resolve(roles::ROLES, …)` でコードにする |
 | `--type` | 文字列 | ポケモンの条件 | `vocab::TYPES` で解決 |
 | `--stage` | 文字列 | ポケモンの条件 | 値は検査しません |
 | `--hp-min` / `--hp-max` | u32 | ポケモンの条件 | |
@@ -1115,7 +1165,7 @@ vocab で解決できない値は `{項目名} {s} は使えません。ptcg car
 
 `card open <ID> [--image]`：`{name}（カードID {id}）を開きます: {url}` を出し、詳細ページ（`--image` なら画像の URL）をブラウザで開きます。
 
-`card values <FIELD>`：FIELD は `category`, `type`, `stage`, `kind`, `rarity`, `regulation`, `set`。値は `CardIndex::values()`（4.6 節）で作るので、MCP の `list_values` と同じ内容です。`--json` は `ValueEntry` の配列をそのまま出します（例 `[{"value": "standard", "label": "スタンダード"}, ...]`、`[{"value": "たね", "cards": 10581}, ...]`、`[{"value": "SV9", "cards": 132, "official": 100}, ...]`。キーは構造体の順）。人向けは `値<TAB>説明` の行で、説明は次の表のとおりです。
+`card values <FIELD>`：FIELD は `category`, `type`, `stage`, `kind`, `rarity`, `regulation`, `set`, `role`。値は `CardIndex::values()`（4.6 節）で作るので、MCP の `list_values` と同じ内容です。`--json` は `ValueEntry` の配列をそのまま出します（例 `[{"value": "standard", "label": "スタンダード"}, ...]`、`[{"value": "たね", "cards": 10581}, ...]`、`[{"value": "SV9", "cards": 132, "official": 100}, ...]`。キーは構造体の順）。人向けは `値<TAB>説明` の行で、説明は次の表のとおりです。
 
 | FIELD | 値と説明 |
 |---|---|
@@ -1124,6 +1174,7 @@ vocab で解決できない値は `{項目名} {s} は使えません。ptcg car
 | `stage` | ポケモンの詳細の進化段階ごとの枚数（空文字を除く）。説明は `{n} 枚`、枚数の多い順（同数は値の辞書順） |
 | `rarity` | レアリティごとの枚数。並びは stage と同じ |
 | `set` | `index.sets` の順に、説明 `{cards} 枚（公式の枚数 {official}）` |
+| `role` | `roles::ROLES` の順に、コードと日本語名（`label`）と、その役割を `roles` か `attack_roles` に持つカードの枚数（`cards`）。説明は `{label}（{n} 枚）` |
 
 ### 10.6 deck
 
@@ -1253,11 +1304,11 @@ vocab で解決できない値は `{項目名} {s} は使えません。ptcg car
 
 | ツール | description |
 |---|---|
-| `search_cards` | ポケモンカードを条件で検索する。名前・効果文・タイプ・HP・ワザ・レギュレーションなどを組み合わせられる。結果は要約で、効果文は get_cards で取得する |
+| `search_cards` | ポケモンカードを条件で検索する。名前・効果文・タイプ・HP・ワザ・レギュレーション・役割（ドロー、ポケモンを探す、入れ替え、呼び出しなど）を組み合わせられる。結果は要約で、効果文は get_cards で取得する |
 | `get_cards` | カードID を指定して、カードの詳細（特性・ワザの効果文とエネルギーコスト、弱点・抵抗力・にげる、特別なルール、トレーナーズの効果文、画像 URL）を取得する |
-| `list_values` | 検索条件に指定できる値の一覧を取得する（タイプ、進化段階、種類、レアリティ、レギュレーション、エキスパンション） |
+| `list_values` | 検索条件に指定できる値の一覧を取得する（タイプ、進化段階、種類、レアリティ、レギュレーション、エキスパンション、役割） |
 | `get_index_info` | カードのデータの作成日と枚数（効果文やレギュレーションを取得済みのカードの枚数を含む）を取得する |
-| `check_deck` | デッキのルールを検証する（60 枚ちょうど、同名 4 枚まで、ACE SPEC 1 枚まで、かがやく 1 枚まで、たねポケモン 1 枚以上、レギュレーション）。カード名の名寄せとマリガン率も返す |
+| `check_deck` | デッキのルールを検証する（60 枚ちょうど、同名 4 枚まで、ACE SPEC 1 枚まで、かがやく 1 枚まで、たねポケモン 1 枚以上、レギュレーション）。カード名の名寄せとマリガン率、役割の内訳（ドロー・サーチ・入れ替えなどの枚数）も返す |
 | `deck_odds` | デッキの引きの確率を計算する。マリガン率と、カードごと（同名は合算）の「マリガンしなかったときに初手にある確率」「seen 枚目までに引ける確率」「すべてサイドに落ちる確率」を返す |
 | `calc_odds` | 山札から引く確率を計算する（超幾何分布）。deck_size 枚の山札に copies 枚あるカードを、draw 枚引いて at_least 枚以上引ける確率 |
 | `import_deck_code` | 公式サイトのデッキコードのデッキを読み込む（通信する）。デッキのテキスト（他のツールにそのまま渡せる）と、スタンダードでの検証結果を返す |
@@ -1280,6 +1331,7 @@ vocab で解決できない値は `{項目名} {s} は使えません。ptcg car
 | `number` | string | カード番号 |
 | `rarity` | string の配列（既定 `[]`） | どれかに当てはまればよい |
 | `illustrator` | string | |
+| `roles` | string[] | 役割のコードか日本語名（4.7 節。すべてを持つカード）。description に全コードと日本語名を並べる |
 | `type` | string | タイプのコードか日本語名 |
 | `stage` | string | 進化段階（完全一致、検査しない） |
 | `hp_min`, `hp_max`, `dex`, `retreat_max`, `damage_min`, `cost_max` | integer（uint32） | |
@@ -1296,6 +1348,7 @@ vocab で解決できない値は `{項目名} {s} は使えません。ptcg car
 |---|---|
 | `id`, `name`, `set`, `category` | 常に出します |
 | `number`, `kind`, `rarity` | あるときだけ |
+| `roles`, `attack_roles` | 役割のコード（4.7 節）。空なら出しません |
 | `regulations` | 空でなければ |
 | `type`, `stage`, `hp` | ポケモンの詳細があるとき |
 | `abilities` | 特性名の配列（空なら出さない） |
@@ -1307,7 +1360,7 @@ vocab で解決できない値は `{項目名} {s} は使えません。ptcg car
 
 #### list_values
 
-引数 `{"field": "category" | "type" | "stage" | "kind" | "rarity" | "regulation" | "set"}`（必須）。`CardIndex::values()`（4.6 節）の `ValueEntry` の配列を返すので、CLI の `card values --json` と同じ内容です（JSON は空白なし）。
+引数 `{"field": "category" | "type" | "stage" | "kind" | "rarity" | "regulation" | "set" | "role"}`（必須）。`CardIndex::values()`（4.6 節）の `ValueEntry` の配列を返すので、CLI の `card values --json` と同じ内容です（JSON は空白なし）。
 
 | field | 結果 |
 |---|---|
@@ -1581,7 +1634,7 @@ printf '%s\n' \
 6. **デッキ**：`deck.rs`（split_count、resolve_spec、effect_signature、parse_deck の合算とエラーの集約、check_deck の 6 規則とエラーの順）。
 7. **確率**：`odds.rs`（u128 の binom、7 章の式、deck_odds）。7.3 節の値で確かめます。
 8. **所持カード**：`collection.rs`（ファイルの形、保存先、一時ファイルからの置き換え、missing_for_deck）。
-9. **lib.rs**：モジュールを公開し、`Ability, Attack, Card, Category, PokemonInfo, WeakResist, IndexInfo, ValueEntry, ValueField, Collection, Deck, DeckCheck, ParseError, format_parse_errors, CardIndex, DeckOdds, CardNumber, SearchQuery, SearchResult, Sort` を再公開します（モジュールは card, catalog, collection, deck, dexname, index, odds, search, text, vocab）。
+9. **lib.rs**：モジュールを公開し、`Ability, Attack, Card, Category, PokemonInfo, WeakResist, IndexInfo, ValueEntry, ValueField, Collection, Deck, DeckCheck, ParseError, format_parse_errors, CardIndex, DeckOdds, CardNumber, SearchQuery, SearchResult, Sort` を再公開します（モジュールは card, catalog, collection, deck, dexname, index, odds, roles, search, text, vocab。`RoleCount` も再公開）。
 10. **ptcg-web**：9 章（URL、デッキコードの形、hidden_value、field_of、deck_form、register_deck の応答の判定、WebError）。通信しない部分のテストを書きます。
 11. **SKILL.md**：12 章の内容で `skills/ptcg/SKILL.md` を書きます（CLI のテストが参照するので、CLI より先に置きます）。
 12. **ptcg-cli**：`main.rs`（コマンドの定義と to_query、vocab による検査）、`output.rs`（表と JSON）、`deck_cmd.rs`（deck・odds・collection）、`guide.rs`（埋め込みと frontmatter の除去、SKILL.md のテスト）、`browser.rs`。10 章の文言と書式をそのまま使います。
@@ -1596,6 +1649,7 @@ printf '%s\n' \
 | 判断 | 理由 |
 |---|---|
 | データを `include_str!` でバイナリに埋め込む | 配布物をファイル 1 つにし、置いた環境で Rust・Python・データの用意を不要にするため。オフラインで動きます。代わりにデータの更新には再ビルドが要ります |
+| カードの役割は規則で判定する（LLM を使わない） | 公式の効果文は言い回しがほぼ決まっていて、規則で大部分を判定できるため。結果が毎回同じでテストで固定でき、準備も要りません（4.7 節） |
 | ネットワークに接続するのは ptcg-web だけ | ほかのクレートがオフラインで動くことを保証し、通信する箇所を限定して見通しを良くするため |
 | CLI と MCP は ptcg-core を呼ぶ薄い層にする | 検索・検証・確率の規則を 1 か所に置き、CLI と MCP の結果を一致させるため |
 | 日本語名からコードへの変換と値の検査は呼び出し側で行う | ptcg-core はコードだけを扱い、エラーの案内（`ptcg card values` か `list_values`）を呼び出し側の文脈に合わせるため |
