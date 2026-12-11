@@ -52,7 +52,7 @@ if [ "$DRY_RUN" = 1 ]; then
   if [ "$MODE" = data ]; then
     echo "前回のタグ $LAST_TAG 以降にコミットが無いので、データだけを更新して $NEXT の添付を差し替えます"
   else
-    echo "次の版: $NEXT（前回: ${LAST_TAG:-なし}）"
+    echo "次の版: ${NEXT}（前回: ${LAST_TAG:-なし}）"
     echo "== CHANGELOG に入る内容"
     git-cliff --unreleased --tag "$NEXT" --strip all
   fi

@@ -105,7 +105,7 @@ tar -xzf ptcg-$VERSION-macos-arm64.tar.gz
 NOTES_EOF
 
 if [ "$DRY_RUN" = 1 ]; then
-  echo "== $REPO（$VISIBILITY）に $TAG を作ります（-n のため送信しません）"
+  echo "== ${REPO}（${VISIBILITY}）に $TAG を作ります（-n のため送信しません）"
   printf '  %s\n' "${FILES[@]}"
   echo "== 説明"
   cat "$NOTES"
