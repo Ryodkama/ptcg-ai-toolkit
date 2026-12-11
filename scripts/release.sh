@@ -16,6 +16,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# SDKROOT が存在しない SDK を指していると C のビルド（aws-lc-sys）が失敗するので、今の SDK に直す
+if [ "$(uname -s)" = Darwin ] && { [ -z "${SDKROOT:-}" ] || [ ! -d "$SDKROOT" ]; }; then
+  SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+  export SDKROOT
+fi
+
 DRY_RUN=0
 while getopts "nh" opt; do
   case "$opt" in
