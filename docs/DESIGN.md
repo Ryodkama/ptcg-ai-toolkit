@@ -1546,7 +1546,7 @@ macOS で実行します。`-n` は次の版と CHANGELOG に入る内容を表�
 
 #### CI（.github/workflows/ci.yml）
 
-push と pull request のたびに、`ubuntu-latest`・`macos-latest`・`windows-latest` で Rust 1.100.1 を使い、`cargo clippy --all-targets --locked -- -D warnings` と `cargo test --locked` を実行します（`cargo fmt --check` は ubuntu だけ）。データは git に無いので、3.4 節の空のファイルを置いてからビルドします。配布物は CI では作りません（データを GitHub のサーバーに置かないため、macOS の手元で `mise run dist` します）。
+main への push と pull request のたびに（タグの push では動かしません）、`ubuntu-latest`・`windows-latest` で Rust 1.100.1 を使い、`cargo clippy --all-targets --locked -- -D warnings` と `cargo test --locked` を実行します（`cargo fmt --check` は ubuntu だけ）。データは git に無いので、3.4 節の空のファイルを置いてからビルドします。配布物は CI では作りません（データを GitHub のサーバーに置かないため、macOS の手元で `mise run dist` します）。macOS は手元の `mise run check` とリリースのビルドで確かめるので、CI では動かしません（GitHub の macOS の実行環境は混み合うと割り当てられずに失敗し、非公開リポジトリでは無料枠の消費も 10 倍のため）。同じブランチで新しい push があれば、前の実行は取り消します（`concurrency`）。どのジョブも 30 分で打ち切ります。
 
 ---
 

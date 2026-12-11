@@ -1,20 +1,28 @@
-# fmt・clippy・テストを macOS・Linux・Windows で実行する。
+# fmt・clippy・テストを Linux と Windows で実行する。
+# macOS は手元（mise run check、リリースのビルド）で確かめるので CI では動かさない
+# （GitHub の macOS の実行環境は混み合うと割り当てられず、非公開リポジトリでは無料枠の消費も 10 倍のため）。
 # カードのデータ（data/*.json）は git に入れないので、空のデータでビルドする。
 name: ci
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
