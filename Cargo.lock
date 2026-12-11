@@ -841,7 +841,7 @@ dependencies = [
 
 [[package]]
 name = "ptcg-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -855,7 +855,7 @@ dependencies = [
 
 [[package]]
 name = "ptcg-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -863,7 +863,7 @@ dependencies = [
 
 [[package]]
 name = "ptcg-mcp"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ptcg-core",
  "ptcg-web",
@@ -875,7 +875,7 @@ dependencies = [
 
 [[package]]
 name = "ptcg-web"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ptcg-core",
  "serde_json",
