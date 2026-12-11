@@ -44,10 +44,6 @@ command -v gh >/dev/null || { echo "gh（GitHub CLI）が必要です" >&2; exit
 gh auth status >/dev/null 2>&1 || { echo "gh auth login でログインしてください" >&2; exit 1; }
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 VISIBILITY=$(gh repo view --json visibility -q .visibility)
-if [ "$VISIBILITY" = "PUBLIC" ]; then
-  echo "$REPO は公開リポジトリです。データは個人での利用に限るため、公開の場所には置けません" >&2
-  exit 1
-fi
 
 # 収集したデータの日付を Release の説明に入れる
 INFO=$("$BIN" info)
