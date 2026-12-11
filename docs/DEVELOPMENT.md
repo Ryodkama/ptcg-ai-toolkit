@@ -42,7 +42,7 @@ mise run collect      # すべて集める（初回は 5 時間ほど）
 | `mise run fetch-hidden` | 検索に出てこない別の刷り（ミラー版など。詳細ページを 1 件ずつ確かめる） | 初回 1 時間ほど（2 回目からは新しい候補だけ） | `data/pkhof-cards.json` の `cards`・`alt` |
 | `mise run fetch-tags` | レアリティと種類 | 数分 | `data/pkhof-cards.json` の `rar`・`tk` |
 | `mise run fetch-regulations` | スタンダード・エクストラ・殿堂で使えるカード | 数分 | `data/regulations.json` |
-| `mise run fetch-texts` | 効果文とポケモンの詳細（1 枚ずつ） | 4〜5 時間（2 回目からは新しいカードだけ） | `data/card-texts.json`、`data/pkhof-cards.json` の `det` |
+| `mise run fetch-texts` | 効果文とポケモンの詳細（1 枚ずつ） | 4〜5 時間（2 回目からは新しいカードだけ） | `data/card-texts.json`、`data/evolutions.json`、`data/pkhof-cards.json` の `det` |
 
 公式サイトに負荷をかけないよう、どのスクリプトも 1 回ごとに 0.4〜0.5 秒あけて取得します。間隔を縮めないでください。
 
