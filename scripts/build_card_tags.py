@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""カード索引にレアリティ（rar）と種類（tk）を書き込む。
+"""カード索引にレアリティ（rar）、種類（tk）、「古代」「未来」の区分（grp）を書き込む。
 
 公式の検索 API に絞り込みを付けて全ページのカードID を集め、.cache/tags.json に保存してから
 data/pkhof-cards.json に書き込む。--merge なら取得せずに保存済みの結果を書き込むだけ。
@@ -35,6 +35,11 @@ KINDS = [
     ("ace", "se_ta=trainer&sc_tr_acespec=1"),
     ("esp", "se_ta=energy&sc_energy_special=1"),
     ("eace", "se_ta=energy&sc_en_acespec=1"),
+]
+# ポケモンにもトレーナーズにも付く区分。tk はカードの種類の判定に使うので、分けて持つ。
+GROUPS = [
+    ("ancient", "sc_type_ancient=1"),
+    ("future", "sc_type_future=1"),
 ]
 
 
@@ -82,18 +87,22 @@ def main(argv):
         with open(CACHE, encoding="utf-8") as f:
             tags = json.load(f)
     else:
-        tags = {"rar": {}, "tk": {}}
+        tags = {"rar": {}, "tk": {}, "grp": {}}
         for label, code in RARITIES:
             tags["rar"][label] = fetch_ids(label, f"sc_rare_{code}=1")
         for label, query in KINDS:
             tags["tk"][label] = fetch_ids(label, query)
+        for label, query in GROUPS:
+            tags["grp"][label] = fetch_ids(label, query)
         save_json(CACHE, tags)
     with open(INDEX, encoding="utf-8") as f:
         index = json.load(f)
     index["rar"] = tags["rar"]
     index["tk"] = tags["tk"]
+    if "grp" in tags:  # 区分を取る前のキャッシュには無い
+        index["grp"] = tags["grp"]
     save_json(INDEX, index)
-    print(f"{INDEX} に rar と tk を書き込みました")
+    print(f"{INDEX} に rar、tk、grp を書き込みました")
 
 
 if __name__ == "__main__":

@@ -133,7 +133,7 @@ static EMBEDDED_REGULATIONS: &str = data_file!("regulations.json");
 scripts/（mise run collect で順に実行）
   build_card_index.py   ──▶ data/pkhof-cards.json (cards, sets, dex)
   fetch_hidden_cards.py ──▶   〃 に検索に出てこない別の刷りの cards と alt を追記
-  build_card_tags.py    ──▶   〃 に rar, tk を追記
+  build_card_tags.py    ──▶   〃 に rar, tk, grp を追記
   fetch_regulations.py  ──▶ data/regulations.json
   fetch_card_texts.py   ──▶ data/card-texts.json、data/evolutions.json、pkhof-cards.json に det を追記
                 │
@@ -177,6 +177,7 @@ scripts/（mise run collect で順に実行）
   },
   "rar": {"C": [カードID, ...], "RR": [...], "SAR": [...], ...},   // レアリティ → カードID
   "tk":  {"tr": [...], "tool": [...], "sp": [...], "st": [...], "ace": [...], "esp": [...], "eace": [...]},
+  "grp": {"ancient": [...], "future": [...]},  // 「古代」「未来」の区分 → カードID
   "alt": {"43521": 43362, ...}                 // 検索に出てこない別の刷り → 代表のカードID
 }
 ```
@@ -187,6 +188,7 @@ scripts/（mise run collect で順に実行）
 | `det["ID"]` | `[タイプ, 進化段階, HP, 図鑑番号, カード番号, [特性名...], [[ワザ名, ダメージ]...]]` | タイプは公式のアイコン名（`grass` など、4.3 節の表）。HP・図鑑番号は不明なら 0、カード番号は不明なら空文字です |
 | `rar` | レアリティ → カードID の配列 | 19 種類：C, U, R, RR, RRR, AR, SR, SAR, MUR, MA, UR, BWR, S, SSR, HR, CHR, CSR, FUR, TR |
 | `tk` | 種類のコード → カードID の配列 | `tr` グッズ、`tool` ポケモンのどうぐ、`sp` サポート、`st` スタジアム、`ace` ACE SPEC（トレーナーズ）、`esp` 特殊エネルギー、`eace` ACE SPEC（エネルギー） |
+| `grp` | 区分のコード → カードID の配列 | `ancient` 「古代」、`future` 「未来」。ポケモンにもトレーナーズにも付くので、種類を決める `tk` とは分けます。このツールでは使わず、ptcg-engine の基本データの生成が使います |
 | `sets` | 記号 → 公式の枚数 | TCGdex から取得したもので、索引に出てくる記号のすべてを含むわけではありません |
 | `alt` | 別の刷りのカードID（文字列）→ 代表のカードID | 公式の検索に出てこない別の刷り（ミラー版など）です。カード自体は `cards` に入っていて、レアリティ・種類・レギュレーションは代表のカードから引き継ぎます（4.2 節） |
 | `dex` | 図鑑番号 → 日本語名 | 1〜1025。公式の図鑑番号が 0 のポケモンについて、カード名から図鑑番号を推定するのに使います（4.5 節） |
@@ -229,8 +231,10 @@ Rust 側では `det`・`rar`・`tk`・`alt` に `#[serde(default)]` を付け、
 | `ace` | `se_ta=trainer&sc_tr_acespec=1` |
 | `esp` | `se_ta=energy&sc_energy_special=1` |
 | `eace` | `se_ta=energy&sc_en_acespec=1` |
+| `grp` の `ancient` | `sc_type_ancient=1` |
+| `grp` の `future` | `sc_type_future=1` |
 
-- 結果を `.cache/tags.json` に保存し、索引を読み直してから `rar` と `tk` を書き込みます（一時ファイルに書いてから置き換えます）。`--merge` では取得せず、保存済みの結果を書き込むだけです。
+- 結果を `.cache/tags.json` に保存し、索引を読み直してから `rar`、`tk`、`grp` を書き込みます（一時ファイルに書いてから置き換えます）。`--merge` では取得せず、保存済みの結果を書き込むだけです。
 
 **ポケモンの詳細（`det`）**
 
