@@ -177,7 +177,7 @@ scripts/（mise run collect で順に実行）
   },
   "rar": {"C": [カードID, ...], "RR": [...], "SAR": [...], ...},   // レアリティ → カードID
   "tk":  {"tr": [...], "tool": [...], "sp": [...], "st": [...], "ace": [...], "esp": [...], "eace": [...]},
-  "grp": {"ancient": [...], "future": [...]},  // 「古代」「未来」の区分 → カードID
+  "grp": {"rengeki": [...], "ancient": [...], "vmax": [...], ...},  // 「れんげき」「古代」などの区分 → カードID
   "alt": {"43521": 43362, ...}                 // 検索に出てこない別の刷り → 代表のカードID
 }
 ```
@@ -188,7 +188,7 @@ scripts/（mise run collect で順に実行）
 | `det["ID"]` | `[タイプ, 進化段階, HP, 図鑑番号, カード番号, [特性名...], [[ワザ名, ダメージ]...]]` | タイプは公式のアイコン名（`grass` など、4.3 節の表）。HP・図鑑番号は不明なら 0、カード番号は不明なら空文字です |
 | `rar` | レアリティ → カードID の配列 | 19 種類：C, U, R, RR, RRR, AR, SR, SAR, MUR, MA, UR, BWR, S, SSR, HR, CHR, CSR, FUR, TR |
 | `tk` | 種類のコード → カードID の配列 | `tr` グッズ、`tool` ポケモンのどうぐ、`sp` サポート、`st` スタジアム、`ace` ACE SPEC（トレーナーズ）、`esp` 特殊エネルギー、`eace` ACE SPEC（エネルギー） |
-| `grp` | 区分のコード → カードID の配列 | `ancient` 「古代」、`future` 「未来」。ポケモンにもトレーナーズにも付くので、種類を決める `tk` とは分けます。このツールでは使わず、ptcg-engine の基本データの生成が使います |
+| `grp` | 区分のコード → カードID の配列 | 公式のカード検索の区分です。コードは下の `build_card_tags.py` の表。1 枚が複数に入り、ポケモンにも付くので、種類を決める `tk` とは分けます。このツールでは使わず、ptcg-engine の基本データの生成が使います |
 | `sets` | 記号 → 公式の枚数 | TCGdex から取得したもので、索引に出てくる記号のすべてを含むわけではありません |
 | `alt` | 別の刷りのカードID（文字列）→ 代表のカードID | 公式の検索に出てこない別の刷り（ミラー版など）です。カード自体は `cards` に入っていて、レアリティ・種類・レギュレーションは代表のカードから引き継ぎます（4.2 節） |
 | `dex` | 図鑑番号 → 日本語名 | 1〜1025。公式の図鑑番号が 0 のポケモンについて、カード名から図鑑番号を推定するのに使います（4.5 節） |
@@ -231,8 +231,37 @@ Rust 側では `det`・`rar`・`tk`・`alt` に `#[serde(default)]` を付け、
 | `ace` | `se_ta=trainer&sc_tr_acespec=1` |
 | `esp` | `se_ta=energy&sc_energy_special=1` |
 | `eace` | `se_ta=energy&sc_en_acespec=1` |
-| `grp` の `ancient` | `sc_type_ancient=1` |
-| `grp` の `future` | `sc_type_future=1` |
+| `grp` の `ichigeki`（いちげき） | `battle_style_ichi=1` |
+| `grp` の `rengeki`（れんげき） | `battle_style_ren=1` |
+| `grp` の `fusion`（フュージョン） | `battle_style_fus=1` |
+| `grp` の `ancient`（古代） | `sc_type_ancient=1` |
+| `grp` の `future`（未来） | `sc_type_future=1` |
+| `grp` の `prism`（プリズムスター） | `sc_pm_prism=1` |
+| `grp` の `terastal`（テラスタル） | `se_ta=pokemon&sc_pm_terrastal=1` |
+| `grp` の `ex`（ポケモンex） | `se_ta=pokemon&sc_pm_ex3=1` |
+| `grp` の `mega_ex`（メガシンカex） | `se_ta=pokemon&sc_pm_megaevo_ex=1` |
+| `grp` の `v`（ポケモンV（VMAX、VSTAR、V-UNION を含む）） | `se_ta=pokemon&sc_pm_pokev=1` |
+| `grp` の `vmax`（ポケモンVMAX） | `se_ta=pokemon&sc_pm_evo_vmax=1` |
+| `grp` の `vstar`（ポケモンVSTAR） | `se_ta=pokemon&sc_pm_vstar=1` |
+| `grp` の `vunion`（ポケモンV-UNION） | `se_ta=pokemon&sc_pm_vunion=1` |
+| `grp` の `radiant`（かがやくポケモン） | `se_ta=pokemon&sc_pm_shining=1` |
+| `grp` の `gx`（ポケモンGX） | `se_ta=pokemon&sc_pm_gx=1` |
+| `grp` の `ub`（ウルトラビースト） | `se_ta=pokemon&sc_pm_ub=1` |
+| `grp` の `alola`（アローラポケモン） | `se_ta=pokemon&sc_ab_aurora=1` |
+| `grp` の `ex_old`（ポケモンEX） | `se_ta=pokemon&sc_pm_ex2=1` |
+| `grp` の `m_evo`（M進化） | `se_ta=pokemon&sc_pm_megaevo=1` |
+| `grp` の `break`（BREAK進化） | `se_ta=pokemon&sc_pm_breakevo=1` |
+| `grp` の `restored`（復元） | `se_ta=pokemon&sc_pm_restore=1` |
+| `grp` の `dual`（デュアルタイプ） | `se_ta=pokemon&sc_pm_dual=1` |
+| `grp` の `trait`（古代能力） | `se_ta=pokemon&sc_ab_ancient=1` |
+| `grp` の `plasma_p`（プラズマ団のポケモン） | `se_ta=pokemon&sc_pm_plasma_p=1` |
+| `grp` の `plasma_t`（プラズマ団のトレーナーズ） | `se_ta=trainer&sc_pm_plasma_t=1` |
+| `grp` の `plasma_e`（プラズマ団のエネルギー） | `se_ta=energy&sc_pm_plasma_e=1` |
+| `grp` の `flare`（フレア団ハイパーギア） | `se_ta=trainer&sc_tr_flare=1` |
+| `grp` の `great`（グレートポケモン） | `se_ta=pokemon&sc_pm_great=1` |
+| `grp` の `legend`（伝説（LEGEND）） | `se_ta=pokemon&sc_pm_legend=1` |
+| `grp` の `sp`（SP） | `se_ta=pokemon&sc_pm_sp=1` |
+| `grp` の `lv_x`（LV.X） | `se_ta=pokemon&sc_pm_evo_x=1` |
 
 - 結果を `.cache/tags.json` に保存し、索引を読み直してから `rar`、`tk`、`grp` を書き込みます（一時ファイルに書いてから置き換えます）。`--merge` では取得せず、保存済みの結果を書き込むだけです。
 
