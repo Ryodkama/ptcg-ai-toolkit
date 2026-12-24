@@ -36,6 +36,7 @@ CACHE = os.path.join(ROOT, ".cache", "card-texts.json")
 DET_CACHE = os.path.join(ROOT, ".cache", "details.json")
 EVO_OUTPUT = os.path.join(ROOT, "data", "evolutions.json")
 EVO_CACHE = os.path.join(ROOT, ".cache", "evolutions.json")
+REGULATIONS = os.path.join(ROOT, "data", "regulations.json")
 EVO_MISSING = os.path.join(ROOT, ".cache", "evolutions-missing.tsv")
 URL = "https://www.pokemon-card.com/card-search/details.php/card/{}"
 UA = "Mozilla/5.0 (ptcg-ai-toolkit card text builder; internal use)"
@@ -61,7 +62,8 @@ ICON_LABELS = {
 ICON_RE = re.compile(r'<span class="icon-([a-z]+) icon"></span>')
 ABILITY_WORDS = ("特性", "パワー", "ボディー", "能力")
 
-# 進化の系統を取るエキスパンション（SV と M で始まる記号。M で始まる古いものは除く）
+# 進化の系統を取るエキスパンション（SV と M で始まる記号。M で始まる古いものは除く）。
+# ほかのエキスパンションは、エクストラで使えるカードだけを取る
 EVO_PREFIXES = ("SV", "M")
 EVO_OLD_SETS = {"MPS08", "MDB", "MG_pcgbw", "MMB-P", "MMB-S"}
 EVO_HEAD = '<h2 class="mt20">進化</h2>'
@@ -73,6 +75,11 @@ EVO_TOKEN_RE = re.compile(
     r'|<div class="(evolution|(?:evolution )?in-box) ev_(on|off)">\s*<a[^>]*>(.*?)</a>\s*(<div class="arrow_)?',
     re.S,
 )
+# 古いページでは、段の中の印が <a> に付いている
+EVO_INNER_MARK_RE = re.compile(r'<div class="evolution ev_(?:on|off)">\s*<a class="in-box ev_(on|off)"')
+EVO_ANCHOR_BOX_RE = re.compile(r'<a class="in-box ev_(on|off)"')
+# 化石から復元するポケモンの下に並ぶ見出し。カードではない
+EVO_RESTORED = "復元"
 
 
 # ---- 解析 ----
@@ -263,10 +270,12 @@ def evolution_section(page):
 def parse_evolution(section):
     """「進化」の節を {"from": [進化元の名前...], "line": [[たねの名前...], [1 進化...], ...]} にする。
 
-    節が無いか、このカードの位置が分からなければ None。
+    節が無ければ None。このカードが系統に無ければ stage が None になる。
     """
     if not section:
         return None
+    section = EVO_INNER_MARK_RE.sub(r'<div class="evolution ev_\1"> <a', section)
+    section = EVO_ANCHOR_BOX_RE.sub(r'<div class="in-box ev_\1"> <a', section)
     # 上（最終の進化）から順に並ぶ。分岐は evbox に 2 枚ずつ入る
     units = []
     for m in EVO_TOKEN_RE.finditer(section):
@@ -292,10 +301,13 @@ def parse_evolution(section):
             last["arrow"] = last["arrow"] or arrow
         else:
             levels.append({"box": unit["box"], "arrow": arrow, "items": list(unit["items"])})
+    levels = [lv for lv in levels if [i[0] for i in lv["items"]] != [EVO_RESTORED]]
     names = [[i[0] for i in lv["items"]] for lv in levels]
     here = [n for n, lv in enumerate(levels) if any(i[1] for i in lv["items"])]
-    if len(here) != 1:
+    if not names or len(here) > 1:
         return None
+    if not here:
+        return {"from": [], "line": names[::-1], "stage": None}
     below = names[here[0] + 1] if here[0] + 1 < len(names) else []
     return {"from": below, "line": names[::-1], "stage": len(names) - 1 - here[0]}
 
@@ -339,15 +351,25 @@ def load_cache(path=CACHE):
     return {}
 
 
+def extra_cards():
+    """エクストラで使えるカードの ID。data/regulations.json が無ければ空。"""
+    if not os.path.exists(REGULATIONS):
+        return set()
+    with open(REGULATIONS, encoding="utf-8") as f:
+        return {str(i) for i in json.load(f)["extra"]}
+
+
 def evo_targets(index, det_cache):
     """進化の系統を取るポケモンの {カードID: (名前, 記号, 進化段階)}。
 
     進化段階は .cache/details.json から取り、無ければ None（索引を作り直した直後の新しいカードなど）。
     """
     det = {**index.get("det", {}), **{k: v for k, v in det_cache.items() if v}}
+    extra = extra_cards()
     out = {}
     for c in index["cards"]:
-        if "_P_" in c[3] and c[2].startswith(EVO_PREFIXES) and c[2] not in EVO_OLD_SETS:
+        recent = c[2].startswith(EVO_PREFIXES) and c[2] not in EVO_OLD_SETS
+        if "_P_" in c[3] and (recent or str(c[0]) in extra):
             d = det.get(str(c[0]))
             if d and not d[0]:  # 画像ファイル名が _P_ の基本エネルギー
                 continue
@@ -407,6 +429,8 @@ def export_evolutions(index, det_cache, evo_cache):
         if level and evo["stage"] != level and level <= len(evo["line"]) - 1:
             evo["from"] = evo["line"][level - 1]
             evo["by_stage"] = True
+        elif evo["stage"] is None:
+            continue
         evolutions[card_id] = evo
     cards = {k: {"from": v["from"], "line": v["line"]} for k, v in evolutions.items()}
     write_json(EVO_OUTPUT, {"v": 1, "built": datetime.date.today().isoformat(), "cards": cards})
